@@ -75,11 +75,12 @@ separate approval.
    is recorded in [ADR 0004](adr/0004-ui-free-viewer.md), and its API and
    resource ownership are designed in [ADR 0005](adr/0005-viewer-api-and-ownership.md).
 4. **In progress:** typed loaders, sessions and explicit node expansion
-   are implemented. Task 014 provides a real-cloud demo baseline. Next measure
-   multilevel workloads ([015](tasks/015-streaming-baseline.md)); use the
-   measurements to bound streaming work ([016](tasks/016-streaming-limits.md)),
-   add camera-driven LOD ([017](tasks/017-camera-lod.md)), and bound resident
-   node resources ([018](tasks/018-node-residency.md)).
+   are implemented. Task 014 provides a real-cloud demo baseline and task 015
+   records repeatable multilevel EPT and range-backed COPC measurements. Use
+   them to bound streaming work ([016](tasks/016-streaming-limits.md)), add
+   camera-driven LOD ([017](tasks/017-camera-lod.md)), and bound resident node
+   resources ([018](tasks/018-node-residency.md)). Task 019 independently
+   inventories Potree capabilities.
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry
@@ -188,3 +189,27 @@ rendering baselines; task 019 remains independently ready for capability
 inventory. No pipeline changes or follow-up tasks are needed. The library
 README documents fixture serving, worker assets, CSP and cleanup. No library
 API, specification or ADR changed.
+
+## Pipeline review: streaming baseline, 2026-12-16
+
+Task 015 adds a repeatable headless Chromium workload using the tracked
+Takanawa EPT LAZ and COPC fixtures. It measures load-to-first-render and
+scripted expansion timings, frame intervals, requests/ranges, decoder-worker
+peaks, points, a documented CPU geometry-buffer byte proxy, and repeated
+resource cleanup. COPC's fixture has only one expansion level; EPT provides
+the multilevel path. Chromium ran ANGLE/SwiftShader, so these timings are a
+comparison baseline, not a hardware-rendering claim or universal gate.
+
+`npm --prefix packages/library run build` and
+`npm --prefix packages/library run benchmark:streaming` passed. Peak concurrent
+requests/workers were 7/7 for EPT and 8/8 for COPC; COPC issued 108 byte-range
+requests across three repetitions. Every cycle returned renderer geometries
+and scene nodes to zero and disposed all owned geometries/materials. Task 016
+is ready to choose bounds and queue behavior from the measured work; tasks
+017–018 can compare later camera/residency behavior with these baselines.
+`npm --prefix packages/library test` passed 6/6, as did typecheck, lint,
+format check, package dry-run and `git diff --check`; the library tarball
+excludes `.project/` and tests. Task 019 remains independently ready. No new
+task or prerequisite change is needed. This test-only tooling changes no
+public API, usage or observable behavior, so no library README update,
+specification change or ADR is needed.

@@ -45,6 +45,7 @@
     "dev:demo": "vite --config demo/vite.config.ts",
     "build:demo": "vite build --config demo/vite.config.ts",
     "preview:demo": "vite preview --config demo/vite.config.ts",
+    "benchmark:streaming": "node --test tests/streaming-baseline.test.mjs",
     "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p demo/tsconfig.json",
     "lint": "eslint src demo --ignore-pattern demo/dist",
     "format:check": "prettier --check src tests demo vite.config.ts tsconfig.build.json package.json eslint.config.js --ignore-path .gitignore",
