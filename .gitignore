@@ -4,6 +4,8 @@
 /360
 node_modules
 /.vscode/settings.json
+/.github/copilot-instructions.md
+/AGENTS.md
 docs/.marking_your_own_pointcloud_loader.md.html
 docs/.file_format.md.html
 docs/.doc.md.html
