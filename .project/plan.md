@@ -70,10 +70,10 @@ separate approval.
    Potree 2.0 and Arena4D need separate baseline fixtures before support claims.
 3. **Partially complete:** typed loading lifecycle and Three.js boundary are
    specified and implemented for the initial format set. The viewer decision
-   is updated by [ADR 0004](adr/0004-ui-free-viewer.md); design its API and
-   resource ownership in [022](tasks/022-viewer-api-design.md).
+   is recorded in [ADR 0004](adr/0004-ui-free-viewer.md), and its API and
+   resource ownership are designed in [ADR 0005](adr/0005-viewer-api-and-ownership.md).
 4. **In progress:** typed loaders, sessions and explicit node expansion
-   are implemented. After viewer design, render a real cloud in the demo
+   are implemented. After viewer API design, render a real cloud in the demo
    ([014](tasks/014-real-cloud-demo.md)) and measure multilevel workloads
    ([015](tasks/015-streaming-baseline.md)). Use the measurements to bound
    streaming work ([016](tasks/016-streaming-limits.md)), add camera-driven
@@ -155,3 +155,17 @@ Task 022 remains next; no implementation task was started.
 Validation: `git diff --check` and the Node task/link checks passed; task
 prerequisites agree with the index and remain acyclic. Root and library
 `npm pack --dry-run --json` still exclude project guidance.
+
+## Pipeline review: viewer API design, 2026-12-16
+
+Task 022 defines a managed viewer boundary separate from the loader, with
+explicit resource ownership, controllable rendering/input, observable
+failures, and integration through the existing application-owned loader
+contract. Task 017 now depends on this design. Tasks 014 and 019 are ready;
+015–018 remain measurement- and budget-dependent, while 023 depends on both
+the design and bounded residency. Task 024 remains scoped after 019 and 023.
+No new capability task is justified before task 019 inventories upstream.
+
+`packages/library/README.md` remains accurate for the implemented loader. The
+proposed viewer API is not implemented, so no user-facing library API or usage
+documentation was changed.

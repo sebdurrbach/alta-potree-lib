@@ -1,8 +1,8 @@
 # Task 022: Design the UI-free viewer API
 
-- Status: pending
+- Status: done
 - Prerequisites: 004, 009, 013
-- Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
+- Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md), [ADR 0004](../adr/0004-ui-free-viewer.md), [ADR 0005](../adr/0005-viewer-api-and-ownership.md)
 
 ## Goal and scope
 
@@ -40,18 +40,34 @@ sidebar, or deciding all long-term Potree feature details.
 
 ## Validation commands and results
 
-Not run; pending.
+- `git diff --check` — passed.
+- Node validation of task statuses, prerequisite consistency, acyclic task
+  dependencies and relative project links — passed.
 
 ## Decisions and blockers
 
-The precise API and ownership model are open. Do not copy the upstream viewer
-API or assume a single all-owning class is necessary.
+ADR [0005](../adr/0005-viewer-api-and-ownership.md) records the managed viewer
+boundary, typed usage sketches, ownership and cleanup rules, scheduling and
+input modes, error/cancellation behavior, LOD/budget integration, tool
+extension boundary, alternatives and deferred decisions. The viewer owns its
+canvas, renderer, scene, camera, scheduler, input/resize handlers, session and
+loaded clouds. Externally owned Three.js resources are not accepted by this
+viewer API; the loader/session API remains available for direct integration.
+No blocker.
 
 ## Documentation
 
-Update public documentation only if it corrects a gap; do not present proposed
-API as implemented.
+No library README update: the API is still proposed and the current README
+accurately describes the implemented loader, not a viewer.
 
 ## Pipeline review
 
-Pending completion.
+Added task 022 as a prerequisite of task 017 because its LOD update contract
+must integrate with the viewer scheduler as well as application-owned render
+loops. Tasks 014 and 019 are now ready; task 014 continues using the
+application-owned Three.js demo and does not implement the viewer. Tasks 015
+and 016 remain prerequisites for LOD, and 018 remains a prerequisite for the
+viewer implementation in 023. Task 024 remains correctly dependent on 019,
+022 and 023. No new capability task is warranted before task 019's inventory.
+The task index, plan and specifications reflect these decisions. No follow-up
+was started.

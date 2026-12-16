@@ -24,10 +24,13 @@ Implementing the complete Potree capability inventory, colorimetry modes
 - Viewer updates drive LOD and honor streaming and resident budgets; errors
   and cancellation are observable. The lower-level loader and the agreed
   application-owned Three.js integration remain usable without the viewer.
+- The viewer follows task 022's managed ownership mode and scheduling options;
+  it does not accept caller-owned renderers, scenes or cameras. The loader
+  remains the integration API for those resources.
 - Packed browser tests exercise real WebGL frames, control changes, resize,
   mounting and teardown, load failure and cancellation. Verify repeated
-  disposal, pending work, event handlers and no disposal of caller-owned
-  resources according to task 022's ownership contract.
+  disposal, pending work, event handlers, and that caller-added scene objects
+  and their resources are not disposed under task 022's ownership contract.
 - No jQuery, legacy viewer or imposed application UI is required.
 
 ## Validation commands and results

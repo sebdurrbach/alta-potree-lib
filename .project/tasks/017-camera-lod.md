@@ -1,7 +1,7 @@
 # Task 017: Add camera-driven level of detail
 
 - Status: pending
-- Prerequisites: 016
+- Prerequisites: 016, 022
 - Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md)
 
 ## Goal and scope

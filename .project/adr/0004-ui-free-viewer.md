@@ -1,7 +1,7 @@
 # ADR 0004: UI-free viewer as a library capability
 
 - Status: accepted
-- Related tasks: [019](../tasks/019-initial-support-scope.md), [022](../tasks/022-viewer-api-design.md), [023](../tasks/023-viewer-lifecycle.md), [024](../tasks/024-viewer-colorimetry.md)
+- Related tasks: [019](../tasks/019-initial-support-scope.md), [022](../tasks/022-viewer-api-design.md), [023](../tasks/023-viewer-lifecycle.md), [024](../tasks/024-viewer-colorimetry.md), [ADR 0005](0005-viewer-api-and-ownership.md)
 - Partially supersedes: [ADR 0003](0003-library-api-architecture.md), as described below
 
 ## Context
@@ -25,10 +25,10 @@ yet implement the viewer experience.
   themselves an imposed application UI. Core loading must remain usable
   without a viewer, DOM UI, jQuery, legacy globals or the upstream Viewer.
 - Keep integration with an application-owned Three.js scene possible.
-  Task 022 will design the viewer boundary, including whether and how to
-  accept externally owned scenes, cameras, renderers and scheduling. It must
-  specify ownership, resizing, input, errors, cleanup and interoperability
-  rather than assuming one mandatory ownership model.
+  Task 022 and [ADR 0005](0005-viewer-api-and-ownership.md) define the initial
+  boundary: the managed viewer owns its rendering resources; callers that
+  supply their own scene, camera and renderer use the independent loader API.
+  Ownership, resizing, input, errors, cleanup and interoperability are explicit.
 - The default is to port most Potree capabilities and tools through
   programmatic APIs, not preserve its viewer API or sidebar. Inventory the
   underlying behaviors even when upstream only exposes them through UI.
@@ -46,8 +46,8 @@ must not obscure their ownership or make the low-level loader depend on it.
 
 Require every application to build its own Three.js viewer: rejected as
 insufficiently usable for the stated goal. Embed the upstream viewer and UI:
-rejected because it imposes legacy UI, globals and coupling. Exact facade
-shape and package layout are deferred to task 022.
+rejected because it imposes legacy UI, globals and coupling. The facade and
+package boundary are specified in ADR 0005.
 
 ## Consequences and risks
 

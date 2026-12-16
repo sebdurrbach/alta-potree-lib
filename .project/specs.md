@@ -52,13 +52,15 @@
 
 ## Open decisions
 
-Task [022](tasks/022-viewer-api-design.md) designs the viewer and ownership
-contracts. Task [019](tasks/019-initial-support-scope.md) inventories Potree
-capabilities and tools, selects what to ship in each increment, and sets
-format and compatibility targets. Baselines precede budget and performance
-decisions. Package identity and release policy require approval after
-readiness. Node server-side rendering and npm publishing are outside the
-current scope.
+Task [022](tasks/022-viewer-api-design.md) and
+[ADR 0005](adr/0005-viewer-api-and-ownership.md) define the managed viewer
+and ownership contract: it owns its rendering resources; callers use the
+independent loader API to integrate with application-owned Three.js scenes.
+Task [019](tasks/019-initial-support-scope.md) inventories Potree capabilities
+and tools, selects what to ship in each increment, and sets format and
+compatibility targets. Baselines precede budget and performance decisions.
+Package identity and release policy require approval after readiness. Node
+server-side rendering and npm publishing are outside the current scope.
 
 ## Inventory decisions
 
@@ -79,7 +81,8 @@ current scope.
 - The npm library core is browser-only, UI-independent and Three.js-integrated.
   The current loader leaves renderer, scene, camera and scheduling to the
   application. The target also provides a UI-free viewer with explicit
-  ownership; see [ADR 0004](adr/0004-ui-free-viewer.md).
+  ownership; see [ADR 0004](adr/0004-ui-free-viewer.md) and
+  [ADR 0005](adr/0005-viewer-api-and-ownership.md).
 - Loading uses typed promises, `AbortSignal`, structured errors and explicit
   asset resolution. Loaded scene objects expose idempotent disposal.
 - The implementation returns consumer-instance `THREE.Points` objects for POC,
