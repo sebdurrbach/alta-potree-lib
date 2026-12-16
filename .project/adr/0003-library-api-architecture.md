@@ -96,13 +96,13 @@ The initial implementation scope is evidence-gated:
 3. EPT binary and Zstandard after task 006's Chromium baseline passes.
 
 Tasks 007 and 008 implement these formats as typed `THREE.Points` loads with
-explicit worker/WASM asset resolution, cancellation and disposal. Task 012
-adds explicit POC `loadChildren()` operations backed by POC hierarchy data;
+explicit worker/WASM asset resolution, cancellation and disposal. Tasks 012
+and 013 add explicit `loadChildren()` operations for POC, EPT and COPC nodes;
 the application controls visibility, expansion cadence and render scheduling.
-Each call requests its direct children in parallel; the session's initial-load
-limit does not cap node expansion. EPT/COPC remain root-only until task 013.
-COPC uses HTTP byte ranges for header, hierarchy and root point data. The packed
-browser consumer verifies all supported format fixtures against the same
+Each call requests its direct children in parallel; EPT hierarchy pages are
+fetched as needed, and COPC uses HTTP byte ranges for header, hierarchy and
+node point data. The session's initial-load limit does not cap node expansion.
+The packed browser consumer verifies root and child fixtures against the same
 Three.js instance.
 
 Potree 2.0 `metadata.json` and Arena4D `.vpc` remain inventoried only until
@@ -113,11 +113,11 @@ supported fallback.
 Tasks 007 and 008 implement `loadPointCloud(url, options)`, returning a
 consumer-instance `THREE.Points` root node with `pointCount` and idempotent
 `dispose()`. The options retain `AbortSignal` and provide an `assetUrl`
-resolver for hierarchy, point-data and decoder assets. Task 012 extends POC
-nodes with `loadChildren()`, which loads and attaches direct descendants;
-visibility and render scheduling remain application-owned. EPT/COPC child
-loading is tracked by task 013. Three.js and `@types/three` are pinned to
-`0.187.0` until broader compatibility evidence is collected.
+resolver for hierarchy, point-data and decoder assets. Tasks 012 and 013
+extend POC, EPT and COPC nodes with `loadChildren()`, which loads and attaches
+direct descendants; visibility and render scheduling remain application-owned.
+Three.js and `@types/three` are pinned to `0.187.0` until broader compatibility
+evidence is collected.
 
 ### Three.js and assets
 

@@ -37,12 +37,12 @@ supported rendering runtime. Publishing requires separate approval.
   re-enabled; the only registered workflow is the non-publishing scaffold CI.
   Never publish `@potree/potree-dist` from this fork.
 - An isolated private TypeScript library in `packages/library` now exports
-  typed POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard, and COPC root-node
-  loaders with Three.js integration, cancellation and disposal; see tasks
-  [007](tasks/007-poclifecycle.md) and [008](tasks/008-ept-copc-lifecycle.md).
-  Progressive POC child-node loading is implemented in task 012; EPT/COPC
-  child-node loading remains task 013. Resource sessions are implemented in
-  task 009.
+  typed POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard, and COPC loaders with
+  progressive child-node loading, Three.js integration, cancellation and
+  disposal; see tasks [007](tasks/007-poclifecycle.md) and
+  [008](tasks/008-ept-copc-lifecycle.md). Resource sessions are implemented in
+  task 009; progressive POC and EPT/COPC child loading are implemented in tasks
+  012 and 013.
   The package pins the only tested Three.js peer version, `0.187.0`.
 - A local Vite browser demo is available in `packages/library`; see
   [task 005](tasks/005-browser-demo.md). It imports the scaffold and renders
@@ -77,5 +77,6 @@ baseline. Tasks [007: typed POC loader lifecycle](tasks/007-poclifecycle.md)
 and [008: typed EPT/COPC loader lifecycle](tasks/008-ept-copc-lifecycle.md)
 are complete. Task [009: resource session and viewer boundary](tasks/009-resource-session.md)
 is complete. Task [012: progressive POC nodes](tasks/012-poc-progressive-nodes.md)
-is complete; task [013: progressive EPT/COPC nodes](tasks/013-ept-copc-progressive-nodes.md)
-remains pending and ready with prerequisites 008 and 009 complete.
+and task [013: progressive EPT/COPC nodes](tasks/013-ept-copc-progressive-nodes.md)
+are complete. All current loader tasks are complete; future viewer migration
+remains a separately scoped architecture step.

@@ -241,7 +241,10 @@ try {
     }
     let children = [];
     let ownedNodes = [cloud];
-    if (["binary", "las", "laz"].includes(name)) {
+    if ([
+      "binary", "las", "laz", "eptBinary", "eptLaz",
+      "eptZstandard", "copc"
+    ].includes(name)) {
       const [firstChildren, secondChildren] = await Promise.all([
         cloud.loadChildren(),
         cloud.loadChildren()
@@ -251,16 +254,19 @@ try {
           firstChildren.some((node, index) => node !== secondChildren[index])) {
         throw new Error(name + " duplicated concurrent child loads");
       }
-      const child = children.find((node) => node.name === "r0");
+      const child = children.find((node) => node.pointCount > 0);
       if (!child || !(child instanceof Points) ||
           child.geometry.getAttribute("position").count !== child.pointCount ||
           child.pointCount <= 0) {
-        throw new Error(name + " failed to load a valid POC child node");
+        throw new Error(name + " failed to load a valid child node");
       }
-      const grandchildren = await child.loadChildren();
-      if (!grandchildren.length ||
-          grandchildren.some((node) => !(node instanceof Points))) {
-        throw new Error(name + " failed to load grandchildren");
+      let grandchildren = [];
+      if (["binary", "las", "laz"].includes(name)) {
+        grandchildren = await child.loadChildren();
+        if (!grandchildren.length ||
+            grandchildren.some((node) => !(node instanceof Points))) {
+          throw new Error(name + " failed to load grandchildren");
+        }
       }
       ownedNodes = [cloud, ...children, ...grandchildren];
     }
@@ -427,6 +433,58 @@ try {
       results.eptWorkerCancellation = error.stage;
     }
 
+    const eptHierarchyCloud = await loadPointCloud(
+      new URL("/pointclouds/lion_takanawa_ept_bin/ept.json", origin),
+      {
+        assetUrl: ({ kind, url }) => {
+          if (kind === "hierarchy") {
+            const resolved = new URL(url);
+            resolved.searchParams.set("pagingTest", "1");
+            if (resolved.pathname.endsWith("/1-0-0-0.json")) {
+              resolved.searchParams.set("delay", "500");
+            }
+            return resolved;
+          }
+          return resolveAsset({ kind, url });
+        }
+      }
+    );
+    const eptHierarchyCancellation = eptHierarchyCloud.loadChildren();
+    setTimeout(() => eptHierarchyCloud.dispose(), 50);
+    try {
+      await eptHierarchyCancellation;
+      throw new Error("EPT hierarchy page cancellation unexpectedly resolved");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+      results.eptHierarchyCancellation = error.stage;
+    }
+
+    const eptNodeCloud = await loadPointCloud(
+      new URL("/pointclouds/lion_takanawa_ept_bin/ept.json", origin),
+      {
+        assetUrl: ({ kind, url }) => {
+          if (
+            kind === "points" &&
+            url.pathname.endsWith("/1-0-0-0.bin")
+          ) {
+            const delayed = new URL(url);
+            delayed.searchParams.set("delay", "500");
+            return delayed;
+          }
+          return resolveAsset({ kind, url });
+        }
+      }
+    );
+    const eptNodeCancellation = eptNodeCloud.loadChildren();
+    setTimeout(() => eptNodeCloud.dispose(), 50);
+    try {
+      await eptNodeCancellation;
+      throw new Error("EPT node request cancellation unexpectedly resolved");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+      results.eptNodeCancellation = error.stage;
+    }
+
     const session = new PointCloudSession({ maxConcurrentLoads: 1 });
     const sessionClouds = await Promise.all([
       session.loadPointCloud(new URL(
@@ -436,10 +494,20 @@ try {
       session.loadPointCloud(new URL(
         "/pointclouds/lion_takanawa_las/cloud.js?delay=100&session=1",
         origin
-      ))
+      )),
+      session.loadPointCloud(
+        new URL("/pointclouds/lion_takanawa_ept_bin/ept.json", origin),
+        { assetUrl: resolveAsset }
+      ),
+      session.loadPointCloud(
+        new URL("/pointclouds/lion_takanawa.copc.laz", origin),
+        { assetUrl: resolveAsset }
+      )
     ]);
-    const sessionChildren = await sessionClouds[0].loadChildren();
-    const sessionOwnedNodes = [...sessionClouds, ...sessionChildren];
+    const sessionChildren = await Promise.all(
+      sessionClouds.map((cloud) => cloud.loadChildren())
+    );
+    const sessionOwnedNodes = [...sessionClouds, ...sessionChildren.flat()];
     let sessionGeometryDisposals = 0;
     let sessionMaterialDisposals = 0;
     for (const cloud of sessionOwnedNodes) {
@@ -522,6 +590,20 @@ document.body.textContent = JSON.stringify(results);
           }),
         }),
       );
+      await page.route("**/ept-hierarchy/0-0-0-0.json", async (route) => {
+        const requestUrl = new URL(route.request().url());
+        if (requestUrl.searchParams.get("pagingTest") !== "1") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            "0-0-0-0": 35091,
+            "1-0-0-0": -1,
+          }),
+        });
+      });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
@@ -561,11 +643,7 @@ document.body.textContent = JSON.stringify(results);
           result[format].loadedNodeCount,
         );
         assert.equal(result[format].childUsesThree, true);
-        if (["binary", "las", "laz"].includes(format)) {
-          assert(result[format].childCount > 0);
-        } else {
-          assert.equal(result[format].childCount, 0);
-        }
+        assert(result[format].childCount > 0);
       }
       assert.equal(result.unsupportedStage, "unsupported-format");
       assert.equal(result.unsupportedEptStage, "unsupported-format");
@@ -575,6 +653,8 @@ document.body.textContent = JSON.stringify(results);
       assert.equal(result.nodeSignalCancellation, "cancelled");
       assert.equal(result.workerCancellation, "cancelled");
       assert.equal(result.eptWorkerCancellation, "cancelled");
+      assert.equal(result.eptHierarchyCancellation, "cancelled");
+      assert.equal(result.eptNodeCancellation, "cancelled");
       assert(result.sessionDisposal.count > 2);
       assert.equal(
         result.sessionDisposal.geometryDisposals,
@@ -590,6 +670,10 @@ document.body.textContent = JSON.stringify(results);
       assert(
         rangeRequests.length > 0,
         "COPC loader did not request byte ranges",
+      );
+      assert(
+        copcRequests.filter(Boolean).length > 1,
+        "COPC child loading did not request additional byte ranges",
       );
       assert(copcRequests.length > 0 && copcRequests.every(Boolean));
       for (const asset of [

@@ -71,31 +71,81 @@ function requestRange(begin, end) {
   });
 }
 
-async function decodeCopc(getter, lazPerf) {
+function nodeBounds(cube, key) {
+  const [depth, x, y, z] = key.split("-").map(Number);
+  const divisions = 2 ** depth;
+  const origin = [
+    cube[0] + ((cube[3] - cube[0]) * x) / divisions,
+    cube[1] + ((cube[4] - cube[1]) * y) / divisions,
+    cube[2] + ((cube[5] - cube[2]) * z) / divisions,
+  ];
+  const extents = [
+    (cube[3] - cube[0]) / divisions,
+    (cube[4] - cube[1]) / divisions,
+    (cube[5] - cube[2]) / divisions,
+  ];
+  return { origin, extents };
+}
+
+function isDirectChild(parentKey, childKey) {
+  const [parentDepth, parentX, parentY, parentZ] = parentKey
+    .split("-")
+    .map(Number);
+  const [childDepth, childX, childY, childZ] = childKey.split("-").map(Number);
+  return (
+    childDepth === parentDepth + 1 &&
+    Math.floor(childX / 2) === parentX &&
+    Math.floor(childY / 2) === parentY &&
+    Math.floor(childZ / 2) === parentZ
+  );
+}
+
+async function decodeCopc(getter, lazPerf, nodeKey, hierarchyPage) {
   const copc = await Copc.Copc.create(getter);
-  const rootKey = "0-0-0-0";
   const hierarchy = await Copc.Copc.loadHierarchyPage(
     getter,
-    copc.info.rootHierarchyPage,
+    hierarchyPage ?? copc.info.rootHierarchyPage,
   );
-  const root = hierarchy.nodes[rootKey];
-  if (!root || root.pointCount <= 0) {
+  const node = hierarchy.nodes[nodeKey];
+  if (!node && !hierarchy.pages[nodeKey]) {
+    throw new Error(`COPC hierarchy does not contain node ${nodeKey}.`);
+  }
+  const { origin, extents } = nodeBounds(copc.info.cube, nodeKey);
+  const pointCount = node?.pointCount ?? 0;
+  if (nodeKey === "0-0-0-0" && pointCount <= 0) {
     throw new Error("COPC root hierarchy does not contain point data.");
   }
-  const view = await Copc.Copc.loadPointDataView(getter, copc, root, {
-    lazPerf,
-  });
-  if (view.pointCount !== root.pointCount) {
-    throw new Error(
-      `COPC root hierarchy declares ${root.pointCount} points but node data contains ${view.pointCount}.`,
-    );
+  let result;
+  if (pointCount > 0) {
+    const view = await Copc.Copc.loadPointDataView(getter, copc, node, {
+      lazPerf,
+    });
+    if (view.pointCount !== pointCount) {
+      throw new Error(
+        `COPC hierarchy declares ${pointCount} points for node ${nodeKey} but node data contains ${view.pointCount}.`,
+      );
+    }
+    result = toPointResult(view, view.pointCount, origin, extents);
+  } else {
+    result = {
+      pointCount: 0,
+      positions: new Float32Array(0).buffer,
+      origin,
+      extents,
+    };
   }
-  const origin = copc.info.cube.slice(0, 3);
-  return toPointResult(view, view.pointCount, origin, [
-    copc.info.cube[3] - origin[0],
-    copc.info.cube[4] - origin[1],
-    copc.info.cube[5] - origin[2],
-  ]);
+  result.children = Object.keys({
+    ...hierarchy.nodes,
+    ...hierarchy.pages,
+  })
+    .filter((key) => isDirectChild(nodeKey, key))
+    .map((key) => ({
+      key,
+      pointCount: hierarchy.nodes[key]?.pointCount ?? 0,
+      page:
+        hierarchy.pages[key] ?? hierarchyPage ?? copc.info.rootHierarchyPage,
+    }));
+  return result;
 }
 
 self.onmessage = async (event) => {
@@ -115,13 +165,21 @@ self.onmessage = async (event) => {
   }
 
   try {
-    const { buffer, format, mins, extents, wasmUrl } = message;
+    const {
+      buffer,
+      format,
+      mins,
+      extents,
+      wasmUrl,
+      nodeKey = "0-0-0-0",
+      hierarchyPage,
+    } = message;
     const lazPerf = await Copc.Las.PointData.createLazPerf({
       locateFile: () => wasmUrl,
     });
     const result =
       format === "copc"
-        ? await decodeCopc(requestRange, lazPerf)
+        ? await decodeCopc(requestRange, lazPerf, nodeKey, hierarchyPage)
         : await decodeEpt(buffer, mins, extents, lazPerf);
     self.postMessage(
       { ok: true, result },

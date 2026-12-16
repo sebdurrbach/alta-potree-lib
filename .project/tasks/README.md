@@ -28,4 +28,4 @@ Follow-ups are separate tasks, not automatic extensions of the current task.
 | [010: EPT binary/Zstandard loader repair](010-ept-binary-loader-repair.md) | done | 003, 004 |
 | [011: version project guidance and document library changes](011-version-guidance-and-docs.md) | done | 001 |
 | [012: progressive POC child-node loading](012-poc-progressive-nodes.md) | done | 007, 009 |
-| [013: progressive EPT/COPC child-node loading](013-ept-copc-progressive-nodes.md) | pending | 008, 009 |
+| [013: progressive EPT/COPC child-node loading](013-ept-copc-progressive-nodes.md) | done | 008, 009 |

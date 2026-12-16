@@ -3,10 +3,10 @@
 This private package exports a typed, browser-only loader for Potree `cloud.js`
 metadata (POC binary, LAS and LAZ), Entwine `ept.json` metadata (EPT binary,
 LAZ and Zstandard), and COPC `.copc.laz` files. It returns a `THREE.Points`
-instance containing the root node. POC nodes can load direct children on
-demand; EPT and COPC currently return only their root. Applications own the
-scene, camera, renderer and scheduling; each returned node owns its geometry
-and material, and `dispose()` releases that node and any loaded descendants.
+instance containing the root node. Nodes from all supported formats can load
+their direct children on demand. Applications own the scene, camera, renderer
+and scheduling; each returned node owns its geometry and material, and
+`dispose()` releases that node and any loaded descendants.
 
 Three.js is a peer dependency. Install a compatible Three.js version in the
 consumer and use the same instance for the library and application. TypeScript
@@ -50,8 +50,9 @@ scene.remove(cloud);
 cloud.dispose();
 ```
 
-For POC binary, LAS and LAZ clouds, call `loadChildren()` on a node to
-asynchronously load and attach its direct children. Child nodes are also
+Call `loadChildren()` on a POC, EPT or COPC node to asynchronously load and
+attach its direct children. EPT hierarchy pages are fetched as needed; COPC
+hierarchy and point data use HTTP byte ranges. Child nodes are also
 `THREE.Points` objects and can be expanded the same way. Loading is explicit:
 the library does not choose a level of detail or schedule rendering. The
 returned promise resolves after the new nodes have been attached, so the
@@ -65,11 +66,12 @@ const children = await cloud.loadChildren();
 requestRender();
 ```
 
-Loaded POC children are attached under their parent node in the Three.js object
-tree. Disposing the root cloud recursively releases all loaded child geometry
-and materials, aborts in-flight hierarchy and point requests, and is
-idempotent. A child node can also be disposed independently to release its
-own loaded subtree.
+Loaded child nodes are attached under their parent in the Three.js object tree.
+Disposing the root cloud recursively releases all loaded child geometry and
+materials, aborts in-flight hierarchy and point requests, and is idempotent.
+A child node can also be disposed independently to release its own loaded
+subtree. The load `AbortSignal` remains connected to the cloud and cancels
+later child-node requests as well as initial loading.
 
 For applications loading multiple clouds, `PointCloudSession` provides a
 bounded loading queue and owns the loaded point clouds:
@@ -94,23 +96,21 @@ session.dispose(); // Aborts active loads and disposes every loaded point cloud.
 `maxConcurrentLoads` must be a positive safe integer and defaults to `4`.
 Disposing a session is idempotent and prevents new loads. Applications still
 own their scene, renderer, camera and scheduling; the session owns its in-flight
-loads and returned point clouds, including any POC child nodes they have
-loaded. Each decoded worker is created for one load and terminated when that
-decode settles or is cancelled. There is currently no shared worker pool or
-cache/LRU.
+loads and returned point clouds, including any loaded child nodes. Each decoded
+worker is created for one node load and terminated when that decode settles or
+is cancelled. There is currently no shared worker pool or cache/LRU.
 
 `PointCloudLoadError` provides a `stage` and `source` for unsupported formats,
 metadata, hierarchy, point-data, decoder and cancellation failures. Aborting
 the supplied `AbortSignal` cancels outstanding requests and terminates active
-decoder workers. For POC clouds, the signal remains connected until disposal
-so it also cancels later child-node requests. EPT binary, EPT LAZ, EPT
+decoder workers. The signal remains connected until disposal and cancels later
+child-node requests for all supported formats. EPT binary, EPT LAZ, EPT
 Zstandard and COPC loads also require their packaged decoder worker URLs to be
 resolved by the consumer's bundler;
 EPT LAZ and COPC additionally require the packaged `laz-perf.wasm` URL. COPC
 sources must support HTTP byte ranges and, for cross-origin requests, allow the
-`Range` request header and expose `Content-Range`. The loader currently
-supports incremental children only for POC binary, LAS and LAZ. EPT and COPC
-child-node loading remains a separate follow-up.
+`Range` request header and expose `Content-Range`. The loader supports incremental child loading for POC binary, LAS and LAZ,
+EPT binary, LAZ and Zstandard, and COPC.
 
 With Node.js 24 and npm, run:
 
