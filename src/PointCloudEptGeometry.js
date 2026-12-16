@@ -186,6 +186,7 @@ export class PointCloudCopcGeometryNode extends PointCloudTreeNode {
 		this.level = Key.depth(this.key);
 		this.loaded = false;
 		this.loading = false;
+		this.loadError = null;
 		this.oneTimeDisposeHandlers = [];
 
 		this.name = U.toPotreeName(this.key);
@@ -220,14 +221,19 @@ export class PointCloudCopcGeometryNode extends PointCloudTreeNode {
 	}
 
 	async load() {
-		if (this.loaded || this.loading) return;
+		if (this.loaded || this.loading || this.loadError) return;
 		if (Potree.numNodesLoading >= Potree.maxNodesLoading) return;
 
 		this.loading = true;
+		this.loadError = null;
 		++Potree.numNodesLoading;
 
-		if (!this.nodeinfo) await this.loadHierarchy();
-		this.loadPoints();
+		try {
+			if (!this.nodeinfo) await this.loadHierarchy();
+			this.loadPoints();
+		} catch (error) {
+			this.failLoading(error);
+		}
 	}
 
 	loadPoints(){
@@ -297,7 +303,17 @@ export class PointCloudCopcGeometryNode extends PointCloudTreeNode {
 		this.mean = mean;
 		this.loaded = true;
 		this.loading = false;
+		this.loadError = null;
 		--Potree.numNodesLoading;
+	}
+
+	failLoading(error) {
+		if (!this.loading) return;
+
+		this.loadError = error instanceof Error ? error : new Error(String(error));
+		this.loading = false;
+		--Potree.numNodesLoading;
+		this.dispatchEvent({ type: 'error', error: this.loadError });
 	}
 
 	dispose() {
