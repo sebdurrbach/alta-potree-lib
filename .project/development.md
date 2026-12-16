@@ -34,6 +34,13 @@ licenses and avoid unrelated rewrites.
 7. Mark the task done only when all acceptance criteria pass. Record blockers
    without success-shaped claims; review the pipeline even if work is blocked.
    Do not start a follow-up as part of the current task.
+8. Assess whether the task introduces anything new or changed to check in
+   the local demo, including observable effects of library changes. Record the
+   assessment in the task and include it in the final handoff. If there is
+   something to check, summarize the change and provide prerequisites, exact
+   launch and interaction steps, and the expected result. Distinguish a
+   suggested manual check from one already performed; record its result only
+   when confirmed. If there is nothing new to check, say so explicitly.
 
 Before staging or pushing, verify `git status`, staged paths and outgoing
 commits. Project guidance is intentionally versioned and public on the fork;
