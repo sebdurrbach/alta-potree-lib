@@ -190,6 +190,9 @@ const origin = new URLSearchParams(location.search).get("origin");
 const results = {};
         const resolvedAssets = new Set();
         function resolveAsset({ kind, url }) {
+  if (kind === "points" && url.pathname.endsWith("/r0.bin")) {
+    resolvedAssets.add("poc-child.bin");
+  }
           if (kind !== "decoder") return url;
           const filename = url.pathname.split("/").pop();
           const assets = {
@@ -236,15 +239,46 @@ try {
         }
       }
     }
+    let children = [];
+    let ownedNodes = [cloud];
+    if (["binary", "las", "laz"].includes(name)) {
+      const [firstChildren, secondChildren] = await Promise.all([
+        cloud.loadChildren(),
+        cloud.loadChildren()
+      ]);
+      children = firstChildren;
+      if (firstChildren.length !== secondChildren.length ||
+          firstChildren.some((node, index) => node !== secondChildren[index])) {
+        throw new Error(name + " duplicated concurrent child loads");
+      }
+      const child = children.find((node) => node.name === "r0");
+      if (!child || !(child instanceof Points) ||
+          child.geometry.getAttribute("position").count !== child.pointCount ||
+          child.pointCount <= 0) {
+        throw new Error(name + " failed to load a valid POC child node");
+      }
+      const grandchildren = await child.loadChildren();
+      if (!grandchildren.length ||
+          grandchildren.some((node) => !(node instanceof Points))) {
+        throw new Error(name + " failed to load grandchildren");
+      }
+      ownedNodes = [cloud, ...children, ...grandchildren];
+    }
     let geometryDisposals = 0;
     let materialDisposals = 0;
-    cloud.geometry.addEventListener("dispose", () => geometryDisposals++);
-    cloud.material.addEventListener("dispose", () => materialDisposals++);
+    for (const node of ownedNodes) {
+      node.geometry.addEventListener("dispose", () => geometryDisposals++);
+      node.material.addEventListener("dispose", () => materialDisposals++);
+    }
+    if (name === "binary") cloud.remove(children[0]);
     cloud.dispose();
     cloud.dispose();
     results[name] = {
       points: cloud.pointCount,
       sameThree: cloud instanceof Points,
+      childCount: children.length,
+      loadedNodeCount: ownedNodes.length,
+      childUsesThree: children.every((node) => node instanceof Points),
       geometryDisposals,
       materialDisposals
     };
@@ -306,6 +340,51 @@ try {
     results.hierarchyCancellation = error.stage;
   }
 
+  const nodeCancellationCloud = await loadPointCloud(
+    new URL("/pointclouds/lion_takanawa/cloud.js", origin),
+    {
+      assetUrl: ({ kind, url }) => {
+        if (kind !== "points" || !url.pathname.endsWith("/r0.bin")) return url;
+        const delayed = new URL(url);
+        delayed.searchParams.set("delay", "500");
+        return delayed;
+      }
+    }
+  );
+  const nodeCancellation = nodeCancellationCloud.loadChildren();
+  setTimeout(() => nodeCancellationCloud.dispose(), 50);
+  try {
+    await nodeCancellation;
+    throw new Error("node request cancellation unexpectedly resolved");
+  } catch (error) {
+    if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+    results.nodeCancellation = error.stage;
+  }
+
+  const nodeSignalController = new AbortController();
+  const nodeSignalCloud = await loadPointCloud(
+    new URL("/pointclouds/lion_takanawa/cloud.js", origin),
+    {
+      signal: nodeSignalController.signal,
+      assetUrl: ({ kind, url }) => {
+        if (kind !== "points" || !url.pathname.endsWith("/r0.bin")) return url;
+        const delayed = new URL(url);
+        delayed.searchParams.set("delay", "500");
+        return delayed;
+      }
+    }
+  );
+  const nodeSignalCancellation = nodeSignalCloud.loadChildren();
+  setTimeout(() => nodeSignalController.abort(), 50);
+  try {
+    await nodeSignalCancellation;
+    throw new Error("node signal cancellation unexpectedly resolved");
+  } catch (error) {
+    if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+    results.nodeSignalCancellation = error.stage;
+  }
+  nodeSignalCloud.dispose();
+
   const workerController = new AbortController();
   const workerCancellation = loadPointCloud(
     new URL("/pointclouds/lion_takanawa_laz/cloud.js", origin),
@@ -359,16 +438,18 @@ try {
         origin
       ))
     ]);
+    const sessionChildren = await sessionClouds[0].loadChildren();
+    const sessionOwnedNodes = [...sessionClouds, ...sessionChildren];
     let sessionGeometryDisposals = 0;
     let sessionMaterialDisposals = 0;
-    for (const cloud of sessionClouds) {
+    for (const cloud of sessionOwnedNodes) {
       cloud.geometry.addEventListener("dispose", () => sessionGeometryDisposals++);
       cloud.material.addEventListener("dispose", () => sessionMaterialDisposals++);
     }
     session.dispose();
     session.dispose();
     results.sessionDisposal = {
-      count: sessionClouds.length,
+      count: sessionOwnedNodes.length,
       geometryDisposals: sessionGeometryDisposals,
       materialDisposals: sessionMaterialDisposals
     };
@@ -471,20 +552,38 @@ document.body.textContent = JSON.stringify(results);
       ]) {
         assert(result[format].points > 0);
         assert.equal(result[format].sameThree, true);
-        assert.equal(result[format].geometryDisposals, 1);
-        assert.equal(result[format].materialDisposals, 1);
+        assert.equal(
+          result[format].geometryDisposals,
+          result[format].loadedNodeCount,
+        );
+        assert.equal(
+          result[format].materialDisposals,
+          result[format].loadedNodeCount,
+        );
+        assert.equal(result[format].childUsesThree, true);
+        if (["binary", "las", "laz"].includes(format)) {
+          assert(result[format].childCount > 0);
+        } else {
+          assert.equal(result[format].childCount, 0);
+        }
       }
       assert.equal(result.unsupportedStage, "unsupported-format");
       assert.equal(result.unsupportedEptStage, "unsupported-format");
       assert.equal(result.metadataCancellation, "cancelled");
       assert.equal(result.hierarchyCancellation, "cancelled");
+      assert.equal(result.nodeCancellation, "cancelled");
+      assert.equal(result.nodeSignalCancellation, "cancelled");
       assert.equal(result.workerCancellation, "cancelled");
       assert.equal(result.eptWorkerCancellation, "cancelled");
-      assert.deepEqual(result.sessionDisposal, {
-        count: 2,
-        geometryDisposals: 2,
-        materialDisposals: 2,
-      });
+      assert(result.sessionDisposal.count > 2);
+      assert.equal(
+        result.sessionDisposal.geometryDisposals,
+        result.sessionDisposal.count,
+      );
+      assert.equal(
+        result.sessionDisposal.materialDisposals,
+        result.sessionDisposal.count,
+      );
       assert.equal(result.sessionCancellation, "cancelled");
       assert.equal(result.invalidSessionLimit, true);
       assert.equal(fixtureServer.maxSessionMetadataConcurrency(), 1);
@@ -505,6 +604,7 @@ document.body.textContent = JSON.stringify(results);
           `asset not resolved: ${asset}`,
         );
       }
+      assert(result.resolvedAssets.includes("poc-child.bin"));
       const declaration = await readFile(
         path.join(
           consumer,
@@ -515,6 +615,7 @@ document.body.textContent = JSON.stringify(results);
       assert.match(declaration, /loadPointCloud/);
       assert.match(declaration, /PointCloudLoadError/);
       assert.match(declaration, /PointCloudSession/);
+      assert.match(declaration, /PointCloudNode/);
       assert.deepEqual(errors, [], errors.join("\n"));
     } finally {
       if (browser) await browser.close();

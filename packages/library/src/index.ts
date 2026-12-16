@@ -12,6 +12,14 @@ export interface PointCloudLoadOptions {
   assetUrl?: (asset: PointCloudAsset) => string | URL;
 }
 
+export interface PointCloudNode extends THREE.Points {
+  readonly pointCount: number;
+  readonly level: number;
+  readonly hasChildren: boolean;
+  loadChildren(): Promise<readonly PointCloudNode[]>;
+  dispose(): void;
+}
+
 export type PointCloudLoadErrorStage =
   | "unsupported-format"
   | "metadata"
@@ -87,6 +95,24 @@ interface EptMetadata {
 interface PointData {
   geometry: THREE.BufferGeometry;
   pointCount: number;
+}
+
+interface PocNodeDescriptor {
+  name: string;
+  pointCount: number | undefined;
+  childMask: number;
+  hasChildren: boolean;
+}
+
+interface PocLoadContext {
+  metadata: CloudMetadata;
+  options: PointCloudLoadOptions;
+  octreeUrl: URL;
+  rootBounds: THREE.Box3;
+  rootOffset: THREE.Vector3;
+  extension: string;
+  hierarchyStepSize: number;
+  hierarchyNodes: Map<string, PocNodeDescriptor>;
 }
 
 interface DecodedRoot {
@@ -194,6 +220,25 @@ function getPointCloudMetadata(value: unknown, source: string): CloudMetadata {
       "metadata",
       source,
       "Point-cloud metadata has invalid bounds or scale.",
+    );
+  }
+  if (
+    value.hierarchy !== undefined &&
+    (!Array.isArray(value.hierarchy) ||
+      value.hierarchy.some(
+        (entry) =>
+          !Array.isArray(entry) ||
+          entry.length !== 2 ||
+          typeof entry[0] !== "string" ||
+          !/^r[0-7]*$/.test(entry[0]) ||
+          !Number.isSafeInteger(entry[1]) ||
+          Number(entry[1]) < 0,
+      ))
+  ) {
+    throw new PointCloudLoadError(
+      "metadata",
+      source,
+      "POC metadata contains an invalid hierarchy.",
     );
   }
   return value as unknown as CloudMetadata;
@@ -673,7 +718,11 @@ async function decodeInWorker(
   });
 }
 
-function validateHierarchy(buffer: ArrayBuffer, source: string): number {
+function parseHierarchy(
+  buffer: ArrayBuffer,
+  rootName: string,
+  source: string,
+): Map<string, PocNodeDescriptor> {
   if (buffer.byteLength < 5 || buffer.byteLength % 5 !== 0) {
     throw new PointCloudLoadError(
       "hierarchy",
@@ -681,7 +730,59 @@ function validateHierarchy(buffer: ArrayBuffer, source: string): number {
       "POC hierarchy data has an invalid record length.",
     );
   }
-  return new DataView(buffer).getUint32(1, true);
+  const view = new DataView(buffer);
+  const nodes = new Map<string, PocNodeDescriptor>();
+  const queue: PocNodeDescriptor[] = [];
+  let offset = 0;
+  const root: PocNodeDescriptor = {
+    name: rootName,
+    childMask: view.getUint8(offset),
+    pointCount: view.getUint32(offset + 1, true),
+    hasChildren: view.getUint8(offset) !== 0,
+  };
+  if (root.pointCount === 0) {
+    throw new PointCloudLoadError(
+      "hierarchy",
+      source,
+      "POC hierarchy root declares no points.",
+    );
+  }
+  nodes.set(root.name, root);
+  queue.push(root);
+  offset += 5;
+
+  while (queue.length > 0) {
+    const parent = queue.shift();
+    if (!parent) break;
+    for (let childIndex = 0; childIndex < 8; childIndex++) {
+      if ((parent.childMask & (1 << childIndex)) === 0) continue;
+      if (offset + 5 > buffer.byteLength) {
+        throw new PointCloudLoadError(
+          "hierarchy",
+          source,
+          "POC hierarchy data is truncated.",
+        );
+      }
+      const childMask = view.getUint8(offset);
+      const child: PocNodeDescriptor = {
+        name: `${parent.name}${childIndex}`,
+        childMask,
+        pointCount: view.getUint32(offset + 1, true),
+        hasChildren: childMask !== 0,
+      };
+      nodes.set(child.name, child);
+      queue.push(child);
+      offset += 5;
+    }
+  }
+  if (offset !== buffer.byteLength) {
+    throw new PointCloudLoadError(
+      "hierarchy",
+      source,
+      "POC hierarchy data contains unreachable records.",
+    );
+  }
+  return nodes;
 }
 
 function attributesFor(metadata: CloudMetadata): PointAttributeDescription[] {
@@ -722,6 +823,7 @@ function parseBinaryPoints(
   buffer: ArrayBuffer,
   metadata: CloudMetadata,
   source: string,
+  nodeOffset = new THREE.Vector3(),
 ): PointData {
   const descriptions = attributesFor(metadata);
   let stride = 0;
@@ -775,7 +877,7 @@ function parseBinaryPoints(
       const position = record + positionOffset + axis * 4;
       positions[point * 3 + axis] = integerPosition
         ? view.getUint32(position, true) * scale
-        : view.getFloat32(position, true);
+        : view.getFloat32(position, true) + nodeOffset.getComponent(axis);
     }
     if (colors && colorOffset >= 0) {
       const colorStart = record + colorOffset;
@@ -1043,10 +1145,20 @@ async function decodeLaz(
 
 class LoadedPointCloud extends THREE.Points {
   readonly pointCount: number;
+  readonly level: number;
+  readonly hasChildren: boolean;
   #controller: AbortController;
-  #ownedGeometry: THREE.BufferGeometry;
-  #ownedMaterial: THREE.PointsMaterial;
+  #loadChildrenImpl?: (
+    signal: AbortSignal,
+    parent: LoadedPointCloud,
+  ) => Promise<LoadedPointCloud[]>;
+  #loadPromise?: Promise<readonly PointCloudNode[]>;
   #onDispose?: (pointCloud: LoadedPointCloud) => void;
+  #parentSignal?: AbortSignal;
+  #onParentAbort?: () => void;
+  #parentNode?: LoadedPointCloud;
+  #ownedChildren = new Set<LoadedPointCloud>();
+  #childrenLoaded = false;
   #disposed = false;
 
   constructor(
@@ -1056,24 +1168,117 @@ class LoadedPointCloud extends THREE.Points {
     offset: THREE.Vector3,
     controller: AbortController,
     onDispose?: (pointCloud: LoadedPointCloud) => void,
+    level = 0,
+    hasChildren = false,
+    loadChildren?: (
+      signal: AbortSignal,
+      parent: LoadedPointCloud,
+    ) => Promise<LoadedPointCloud[]>,
+    parentSignal?: AbortSignal,
+    parentNode?: LoadedPointCloud,
   ) {
     super(geometry, material);
     this.pointCount = pointCount;
+    this.level = level;
+    this.hasChildren = hasChildren;
     this.position.copy(offset);
     this.#controller = controller;
-    this.#ownedGeometry = geometry;
-    this.#ownedMaterial = material;
     this.#onDispose = onDispose;
+    this.#loadChildrenImpl = loadChildren;
+    this.#parentSignal = parentSignal;
+    this.#parentNode = parentNode;
+    if (parentSignal) {
+      this.#onParentAbort = () => controller.abort(parentSignal.reason);
+      if (parentSignal.aborted) this.#onParentAbort();
+      else
+        parentSignal.addEventListener("abort", this.#onParentAbort, {
+          once: true,
+        });
+    }
+  }
+
+  loadChildren(): Promise<readonly PointCloudNode[]> {
+    if (this.#disposed || this.#controller.signal.aborted) {
+      return Promise.reject(
+        new PointCloudLoadError(
+          "cancelled",
+          this.name,
+          "Point-cloud node loading was cancelled.",
+          { cause: this.#controller.signal.reason },
+        ),
+      );
+    }
+    if (this.#childrenLoaded || !this.hasChildren) {
+      return Promise.resolve([...this.#ownedChildren]);
+    }
+    if (this.#loadPromise) return this.#loadPromise;
+    if (!this.#loadChildrenImpl) {
+      return Promise.reject(
+        new PointCloudLoadError(
+          "hierarchy",
+          this.name,
+          "Point-cloud node has no child loader.",
+        ),
+      );
+    }
+
+    const promise = this.#loadChildrenImpl(this.#controller.signal, this)
+      .then((children) => {
+        if (this.#disposed || this.#controller.signal.aborted) {
+          for (const child of children) child.dispose();
+          throw new PointCloudLoadError(
+            "cancelled",
+            this.name,
+            "Point-cloud node loading was cancelled.",
+            { cause: this.#controller.signal.reason },
+          );
+        }
+        const existingNames = new Set(
+          [...this.#ownedChildren].map((child) => child.name),
+        );
+        const added: LoadedPointCloud[] = [];
+        for (const child of children) {
+          if (existingNames.has(child.name)) {
+            child.dispose();
+            continue;
+          }
+          child.#parentNode = this;
+          this.#ownedChildren.add(child);
+          added.push(child);
+        }
+        this.add(...added);
+        this.#childrenLoaded = true;
+        return [...this.#ownedChildren];
+      })
+      .finally(() => {
+        if (this.#loadPromise === promise) this.#loadPromise = undefined;
+      });
+    this.#loadPromise = promise;
+    return promise;
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#controller.abort();
-    this.#ownedGeometry.dispose();
-    this.#ownedMaterial.dispose();
+    if (this.#parentSignal && this.#onParentAbort) {
+      this.#parentSignal.removeEventListener("abort", this.#onParentAbort);
+    }
+    for (const child of [...this.#ownedChildren]) child.dispose();
+    this.#ownedChildren.clear();
+    this.removeFromParent();
+    this.geometry.dispose();
+    const materials = Array.isArray(this.material)
+      ? this.material
+      : [this.material];
+    for (const material of materials) material.dispose();
     this.#onDispose?.(this);
     this.#onDispose = undefined;
+    if (this.#parentNode) {
+      this.#parentNode.#ownedChildren.delete(this);
+      this.#parentNode.#childrenLoaded = false;
+      this.#parentNode = undefined;
+    }
   }
 }
 
@@ -1136,6 +1341,7 @@ export class PointCloudSession {
     this.#controllers.add(controller);
 
     let release: (() => void) | undefined;
+    let succeeded = false;
     try {
       release = await this.#acquire(controller.signal, sourceLabel);
       const pointCloud = await loadPointCloudInternal(
@@ -1143,6 +1349,7 @@ export class PointCloudSession {
         { ...options, signal: controller.signal },
         (cloud) => {
           this.#pointClouds.delete(cloud);
+          options.signal?.removeEventListener("abort", forwardAbort);
         },
       );
       if (this.#disposed || controller.signal.aborted) {
@@ -1150,11 +1357,14 @@ export class PointCloudSession {
         throw cancelledSessionLoad(sourceLabel, controller.signal.reason);
       }
       this.#pointClouds.add(pointCloud);
+      succeeded = true;
       return pointCloud;
     } finally {
       release?.();
       this.#controllers.delete(controller);
-      options.signal?.removeEventListener("abort", forwardAbort);
+      if (!succeeded) {
+        options.signal?.removeEventListener("abort", forwardAbort);
+      }
     }
   }
 
@@ -1219,6 +1429,327 @@ export class PointCloudSession {
   }
 }
 
+function getMetadataHierarchy(
+  metadata: CloudMetadata,
+  source: string,
+): Map<string, PocNodeDescriptor> {
+  const nodes = new Map<string, PocNodeDescriptor>();
+  for (const [name, pointCount] of metadata.hierarchy ?? []) {
+    if (nodes.has(name)) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        source,
+        `POC hierarchy contains duplicate node ${name}.`,
+      );
+    }
+    nodes.set(name, {
+      name,
+      pointCount,
+      childMask: 0,
+      hasChildren: false,
+    });
+  }
+  for (const node of nodes.values()) {
+    if (node.name === "r") continue;
+    const parentName = node.name.slice(0, -1);
+    const parent = nodes.get(parentName);
+    if (!parent) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        source,
+        `POC hierarchy node ${node.name} has no parent.`,
+      );
+    }
+    const childIndex = Number(node.name.at(-1));
+    parent.childMask |= 1 << childIndex;
+    parent.hasChildren = true;
+  }
+  return nodes;
+}
+
+function getPocPathGroups(name: string, hierarchyStepSize: number): string[] {
+  const indices = name.slice(1);
+  const groupCount = Math.floor(indices.length / hierarchyStepSize);
+  return Array.from({ length: groupCount }, (_, index) =>
+    indices.slice(index * hierarchyStepSize, (index + 1) * hierarchyStepSize),
+  );
+}
+
+function getPocPointsPath(context: PocLoadContext, name: string): URL {
+  if (!versionAtLeast(context.metadata.version, 1, 5)) {
+    return new URL(`${name}${context.extension}`, context.octreeUrl);
+  }
+  const groups = getPocPathGroups(name, context.hierarchyStepSize);
+  const directory = new URL("r/", context.octreeUrl);
+  return new URL(
+    `${groups.length ? `${groups.join("/")}/` : ""}${name}${context.extension}`,
+    directory,
+  );
+}
+
+function getPocHierarchyPath(context: PocLoadContext, name: string): URL {
+  const groups = getPocPathGroups(name, context.hierarchyStepSize);
+  const directory = new URL("r/", context.octreeUrl);
+  return new URL(
+    `${groups.length ? `${groups.join("/")}/` : ""}${name}.hrc`,
+    directory,
+  );
+}
+
+function getPocChildBounds(bounds: THREE.Box3, childIndex: number): THREE.Box3 {
+  const min = bounds.min.clone();
+  const max = bounds.max.clone();
+  const size = max.clone().sub(min);
+  if (childIndex & 1) min.z += size.z / 2;
+  else max.z -= size.z / 2;
+  if (childIndex & 2) min.y += size.y / 2;
+  else max.y -= size.y / 2;
+  if (childIndex & 4) min.x += size.x / 2;
+  else max.x -= size.x / 2;
+  return new THREE.Box3(min, max);
+}
+
+function setNodeGeometryBounds(
+  geometry: THREE.BufferGeometry,
+  bounds: THREE.Box3,
+  rootOffset: THREE.Vector3,
+): void {
+  const localBounds = new THREE.Box3(
+    bounds.min.clone().sub(rootOffset),
+    bounds.max.clone().sub(rootOffset),
+  );
+  geometry.boundingBox = localBounds;
+  geometry.boundingSphere = localBounds.getBoundingSphere(new THREE.Sphere());
+}
+
+async function loadPocNode(
+  context: PocLoadContext,
+  descriptor: PocNodeDescriptor,
+  level: number,
+  bounds: THREE.Box3,
+  signal: AbortSignal,
+  parentSignal?: AbortSignal,
+  controller = new AbortController(),
+  onDispose?: (pointCloud: LoadedPointCloud) => void,
+  parentNode?: LoadedPointCloud,
+): Promise<LoadedPointCloud> {
+  checkCancelled(signal, descriptor.name);
+  let stage: PointCloudLoadErrorStage = "points";
+  const asset = assetUrl(
+    "points",
+    getPocPointsPath(context, descriptor.name),
+    context.options,
+  );
+  let geometry: THREE.BufferGeometry | undefined;
+  let material: THREE.PointsMaterial | undefined;
+  let succeeded = false;
+  try {
+    let pointData: PointData;
+    if (descriptor.pointCount === 0) {
+      pointData = { geometry: new THREE.BufferGeometry(), pointCount: 0 };
+    } else {
+      const pointBuffer = await fetchArrayBuffer(asset, "points", signal);
+      const lasFormat =
+        context.metadata.pointAttributes === "LAS" ||
+        context.metadata.pointAttributes === "LAZ";
+      if (context.metadata.pointAttributes === "LAZ") {
+        stage = "decoder";
+        const workerUrl = assetUrl(
+          "decoder",
+          new URL(
+            /* @vite-ignore */ "./workers/LASLAZWorker.js",
+            import.meta.url,
+          ),
+          context.options,
+        );
+        const decoded = await decodeLaz(pointBuffer, workerUrl, signal);
+        pointData = parseLasPoints(
+          decoded.buffer,
+          decoded.header,
+          context.rootOffset,
+          asset.href,
+        );
+      } else if (lasFormat) {
+        const header = parseLasHeader(pointBuffer, asset.href);
+        pointData = parseLasPoints(
+          pointBuffer,
+          header,
+          context.rootOffset,
+          asset.href,
+        );
+      } else {
+        const nodeOffset = bounds.min.clone().sub(context.rootOffset);
+        pointData = parseBinaryPoints(
+          pointBuffer,
+          context.metadata,
+          asset.href,
+          nodeOffset,
+        );
+      }
+      if (
+        descriptor.pointCount !== undefined &&
+        pointData.pointCount !== descriptor.pointCount
+      ) {
+        throw new PointCloudLoadError(
+          "hierarchy",
+          asset.href,
+          `Hierarchy declares ${descriptor.pointCount} points for node ${descriptor.name} but node data contains ${pointData.pointCount}.`,
+        );
+      }
+    }
+    geometry = pointData.geometry;
+    setNodeGeometryBounds(geometry, bounds, context.rootOffset);
+    material = new THREE.PointsMaterial({
+      size: 1,
+      vertexColors: geometry.hasAttribute("color"),
+    });
+    const pointCloud = new LoadedPointCloud(
+      geometry,
+      material,
+      pointData.pointCount,
+      new THREE.Vector3(),
+      controller,
+      onDispose,
+      level,
+      descriptor.hasChildren,
+      (childSignal, parent) =>
+        loadPocChildren(
+          context,
+          descriptor,
+          level,
+          bounds,
+          childSignal,
+          parent,
+        ),
+      parentSignal,
+      parentNode,
+    );
+    pointCloud.name = descriptor.name;
+    succeeded = true;
+    return pointCloud;
+  } catch (error) {
+    if (signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        asset.href,
+        "Point-cloud loading was cancelled.",
+        { cause: error },
+      );
+    }
+    if (error instanceof PointCloudLoadError) throw error;
+    throw new PointCloudLoadError(
+      stage,
+      asset.href,
+      `Failed to load POC node ${descriptor.name} during ${stage}: ${asset.href}`,
+      { cause: error },
+    );
+  } finally {
+    if (!succeeded) {
+      geometry?.dispose();
+      material?.dispose();
+    }
+  }
+}
+
+async function loadPocChildren(
+  context: PocLoadContext,
+  descriptor: PocNodeDescriptor,
+  level: number,
+  bounds: THREE.Box3,
+  signal: AbortSignal,
+  parent: LoadedPointCloud,
+): Promise<LoadedPointCloud[]> {
+  checkCancelled(signal, descriptor.name);
+  if (!descriptor.hasChildren) return [];
+  const modernHierarchy = versionAtLeast(context.metadata.version, 1, 5);
+  if (modernHierarchy && level > 0 && level % context.hierarchyStepSize === 0) {
+    const hierarchyUrl = assetUrl(
+      "hierarchy",
+      getPocHierarchyPath(context, descriptor.name),
+      context.options,
+    );
+    const hierarchyBuffer = await fetchArrayBuffer(
+      hierarchyUrl,
+      "hierarchy",
+      signal,
+    );
+    const hierarchyNodes = parseHierarchy(
+      hierarchyBuffer,
+      descriptor.name,
+      hierarchyUrl.href,
+    );
+    const hierarchyRoot = hierarchyNodes.get(descriptor.name);
+    if (
+      !hierarchyRoot ||
+      (descriptor.pointCount !== undefined &&
+        hierarchyRoot.pointCount !== descriptor.pointCount)
+    ) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        hierarchyUrl.href,
+        `POC hierarchy page does not match node ${descriptor.name}.`,
+      );
+    }
+    for (const [name, node] of hierarchyNodes) {
+      context.hierarchyNodes.set(name, node);
+    }
+  }
+
+  const children = [...context.hierarchyNodes.values()].filter(
+    (node) =>
+      node.name.length === descriptor.name.length + 1 &&
+      node.name.startsWith(descriptor.name),
+  );
+  if (children.length === 0) {
+    throw new PointCloudLoadError(
+      "hierarchy",
+      descriptor.name,
+      `POC hierarchy has no children for node ${descriptor.name}.`,
+    );
+  }
+
+  const operationController = new AbortController();
+  const forwardAbort = (): void => operationController.abort(signal.reason);
+  signal.addEventListener("abort", forwardAbort, { once: true });
+  const childLoads = children.map(async (child) => {
+    const childIndex = Number(child.name.at(-1));
+    const childBounds = getPocChildBounds(bounds, childIndex);
+    return await loadPocNode(
+      context,
+      child,
+      level + 1,
+      childBounds,
+      operationController.signal,
+      signal,
+      undefined,
+      undefined,
+      parent,
+    );
+  });
+  try {
+    const childrenLoaded = await Promise.all(childLoads);
+    checkCancelled(signal, descriptor.name);
+    return childrenLoaded;
+  } catch (error) {
+    operationController.abort(error);
+    const results = await Promise.allSettled(childLoads);
+    for (const result of results) {
+      if (result.status === "fulfilled") result.value.dispose();
+    }
+    if (signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        descriptor.name,
+        "Point-cloud node loading was cancelled.",
+        { cause: error },
+      );
+    }
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", forwardAbort);
+  }
+}
+
 async function loadPocPointCloud(
   source: string | URL,
   options: PointCloudLoadOptions = {},
@@ -1247,9 +1778,6 @@ async function loadPocPointCloud(
   options.signal?.addEventListener("abort", forwardAbort, { once: true });
   let stage: PointCloudLoadErrorStage = "metadata";
   let asset = metadataUrl;
-  let geometry: THREE.BufferGeometry | undefined;
-  let material: THREE.PointsMaterial | undefined;
-  let declaredRootPointCount: number | undefined;
   let succeeded = false;
 
   try {
@@ -1277,99 +1805,99 @@ async function loadPocPointCloud(
         `POC version ${metadata.version} is not supported.`,
       );
     }
-    const bounds = readBounds(metadata);
+    const modernHierarchy = versionAtLeast(metadata.version, 1, 5);
+    if (
+      modernHierarchy &&
+      (!Number.isSafeInteger(metadata.hierarchyStepSize) ||
+        Number(metadata.hierarchyStepSize) < 1)
+    ) {
+      throw new PointCloudLoadError(
+        "metadata",
+        metadataUrl.href,
+        "POC metadata has an invalid hierarchy step size.",
+      );
+    }
+    const rootBounds = new THREE.Box3(
+      readBounds(metadata).min,
+      readBounds(metadata).max,
+    );
+    const rootOffset = rootBounds.min.clone();
     const octreeUrl = new URL(
       `${metadata.octreeDir.replace(/\/?$/, "/")}`,
       metadataUrl,
     );
     const lasFormat =
       metadata.pointAttributes === "LAS" || metadata.pointAttributes === "LAZ";
-    const compressed = metadata.pointAttributes === "LAZ";
-    const currentNode = versionAtLeast(metadata.version, 1, 5) ? "r/r" : "r";
-    const hierarchyPath = new URL("r/r.hrc", octreeUrl);
-    const extension = compressed ? ".laz" : lasFormat ? ".las" : ".bin";
-    const pointsPath = new URL(`${currentNode}${extension}`, octreeUrl);
-
-    if (versionAtLeast(metadata.version, 1, 5) && !lasFormat) {
+    const extension =
+      metadata.pointAttributes === "LAZ" ? ".laz" : lasFormat ? ".las" : ".bin";
+    const hierarchyNodes = getMetadataHierarchy(metadata, metadataUrl.href);
+    if (modernHierarchy) {
       stage = "hierarchy";
-      asset = assetUrl("hierarchy", hierarchyPath, options);
-      const hierarchy = await fetchArrayBuffer(
+      asset = assetUrl(
+        "hierarchy",
+        getPocHierarchyPath(
+          {
+            metadata,
+            options,
+            octreeUrl,
+            rootBounds,
+            rootOffset,
+            extension,
+            hierarchyStepSize: Number(metadata.hierarchyStepSize),
+            hierarchyNodes,
+          },
+          "r",
+        ),
+        options,
+      );
+      const hierarchyBuffer = await fetchArrayBuffer(
         asset,
         "hierarchy",
         controller.signal,
       );
-      declaredRootPointCount = validateHierarchy(hierarchy, asset.href);
-    } else if (lasFormat && Array.isArray(metadata.hierarchy)) {
-      const rootEntry = metadata.hierarchy.find(([name]) => name === "r");
-      if (rootEntry) declaredRootPointCount = rootEntry[1];
+      for (const [name, node] of parseHierarchy(
+        hierarchyBuffer,
+        "r",
+        asset.href,
+      )) {
+        hierarchyNodes.set(name, node);
+      }
     }
-
+    const hierarchyRoot = hierarchyNodes.get("r") ?? {
+      name: "r",
+      pointCount: undefined,
+      childMask: 0,
+      hasChildren: false,
+    };
+    const context: PocLoadContext = {
+      metadata,
+      options,
+      octreeUrl,
+      rootBounds,
+      rootOffset,
+      extension,
+      hierarchyStepSize: modernHierarchy
+        ? Number(metadata.hierarchyStepSize)
+        : 1,
+      hierarchyNodes,
+    };
     stage = "points";
-    asset = assetUrl("points", pointsPath, options);
-    const pointBuffer = await fetchArrayBuffer(
-      asset,
-      "points",
+    const root = await loadPocNode(
+      context,
+      hierarchyRoot,
+      0,
+      rootBounds,
       controller.signal,
-    );
-    let pointData: PointData;
-    if (compressed) {
-      stage = "decoder";
-      const workerPath = assetUrl(
-        "decoder",
-        new URL(
-          /* @vite-ignore */ "./workers/LASLAZWorker.js",
-          import.meta.url,
-        ),
-        options,
-      );
-      const decoded = await decodeLaz(
-        pointBuffer,
-        workerPath,
-        controller.signal,
-      );
-      pointData = parseLasPoints(
-        decoded.buffer,
-        decoded.header,
-        bounds.min,
-        asset.href,
-      );
-    } else if (lasFormat) {
-      const header = parseLasHeader(pointBuffer, asset.href);
-      pointData = parseLasPoints(pointBuffer, header, bounds.min, asset.href);
-    } else {
-      pointData = parseBinaryPoints(pointBuffer, metadata, asset.href);
-    }
-    geometry = pointData.geometry;
-    if (
-      declaredRootPointCount !== undefined &&
-      declaredRootPointCount !== pointData.pointCount
-    ) {
-      throw new PointCloudLoadError(
-        "hierarchy",
-        asset.href,
-        `Root hierarchy declares ${declaredRootPointCount} points but node data contains ${pointData.pointCount}.`,
-      );
-    }
-    const localBounds = new THREE.Box3(
-      new THREE.Vector3(),
-      bounds.max.clone().sub(bounds.min),
-    );
-    geometry.boundingBox = localBounds;
-    geometry.boundingSphere = localBounds.getBoundingSphere(new THREE.Sphere());
-    material = new THREE.PointsMaterial({
-      size: 1,
-      vertexColors: geometry.hasAttribute("color"),
-    });
-    const pointCloud = new LoadedPointCloud(
-      geometry,
-      material,
-      pointData.pointCount,
-      bounds.min,
+      undefined,
       controller,
-      onDispose,
+      (cloud) => {
+        options.signal?.removeEventListener("abort", forwardAbort);
+        onDispose?.(cloud);
+      },
     );
+    root.position.copy(rootOffset);
     succeeded = true;
-    return pointCloud;
+    return root;
   } catch (error) {
     if (controller.signal.aborted) {
       throw new PointCloudLoadError(
@@ -1387,10 +1915,8 @@ async function loadPocPointCloud(
       { cause: error },
     );
   } finally {
-    options.signal?.removeEventListener("abort", forwardAbort);
     if (!succeeded) {
-      geometry?.dispose();
-      material?.dispose();
+      options.signal?.removeEventListener("abort", forwardAbort);
     }
   }
 }

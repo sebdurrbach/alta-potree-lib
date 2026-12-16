@@ -43,7 +43,8 @@ rendering and npm publishing are outside the current scope.
   after tasks 010 and 006 completed the loader repair and Chromium baseline.
 - The legacy Potree entry and loader lifecycle remain viewer/global-state
   coupled. The new library entry has typed POC, EPT and COPC root loaders;
-  progressive POC nodes remain pending task 012 and EPT/COPC nodes task 013.
+  progressive POC child loading is implemented by task 012. EPT/COPC child
+  loading remains pending task 013.
 
 ## Library architecture decisions
 
@@ -53,15 +54,22 @@ rendering and npm publishing are outside the current scope.
 - Loading uses typed promises, `AbortSignal`, structured errors and explicit
   asset resolution. Loaded scene objects expose idempotent disposal.
 - The first implementation returns a consumer-instance `THREE.Points` object
-  for POC, EPT and COPC root nodes. Three.js and `@types/three` are pinned to
-  `0.187.0`, the only version validated in the packed browser consumer.
+  for POC, EPT and COPC root nodes. POC nodes expose explicit `loadChildren()`
+  operations; EPT/COPC remain root-only. Three.js and `@types/three` are pinned
+  to `0.187.0`, the only version validated in the packed browser consumer.
 - Optional `PointCloudSession` instances bound concurrent loads (default 4),
   abort in-flight work, and own loaded point clouds until session or cloud
   disposal. Decoder workers are per-load and terminated when decoding settles;
   no shared worker pool or cache/LRU currently exists. The session must not
   require jQuery, DOM UI or a viewer.
-- Initial format migration now covers POC binary/LAS/LAZ and EPT
-  binary/LAZ/Zstandard plus COPC at the root-node level. Progressive node
-  loading remains pending; Potree 2.0 and Arena4D remain unsupported.
+- Initial format migration covers POC binary/LAS/LAZ with progressive child
+  loading, and EPT binary/LAZ/Zstandard plus COPC at the root-node level.
+  Progressive EPT/COPC loading remains pending task 013; Potree 2.0 and
+  Arena4D remain unsupported.
+- POC child loading is explicit, attaches nodes below their parent and leaves
+  visibility/render scheduling to the application. Calls fetch direct children
+  in parallel; the session's initial-load limit does not bound node expansion.
+  Root/session disposal owns and releases loaded descendants and in-flight
+  node requests.
 - Three.js is a peer dependency with no second vendored instance. Peer range
   and viewer compatibility require implementation and browser evidence.
