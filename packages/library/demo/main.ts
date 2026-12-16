@@ -12,7 +12,7 @@ const libraryStatus = getElement("#library-status");
 const renderStatus = getElement("#render-status");
 const container = getElement("#scene");
 
-libraryStatus.textContent = `Library source loaded (${Object.keys(library).length} exports). The scaffold does not yet load point clouds.`;
+libraryStatus.textContent = `Library source loaded (${Object.keys(library).length} exports).`;
 
 function showError(error: unknown): void {
   renderStatus.textContent = `Scene error: ${error instanceof Error ? error.message : String(error)}`;

@@ -22,8 +22,9 @@ Follow-ups are separate tasks, not automatic extensions of the current task.
 | [004: API and architecture design](004-architecture.md) | done | 003 |
 | [005: local browser demo](005-browser-demo.md) | done | 001 |
 | [006: EPT browser fixture wiring](006-ept-fixtures.md) | done | 003, 004, 010 |
-| [007: typed POC loader lifecycle](007-poclifecycle.md) | pending | 003, 004 |
+| [007: typed POC loader lifecycle](007-poclifecycle.md) | done | 003, 004 |
 | [008: typed EPT/COPC loader lifecycle](008-ept-copc-lifecycle.md) | pending | 006, 007 |
 | [009: resource session and viewer boundary](009-resource-session.md) | pending | 007, 008 |
 | [010: EPT binary/Zstandard loader repair](010-ept-binary-loader-repair.md) | done | 003, 004 |
 | [011: version project guidance and document library changes](011-version-guidance-and-docs.md) | done | 001 |
+| [012: progressive POC child-node loading](012-poc-progressive-nodes.md) | pending | 007, 009 |

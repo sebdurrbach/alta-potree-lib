@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "licenses",
     "LICENSE",
     "README.md"
   ],
@@ -17,18 +18,25 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./workers/LASLAZWorker.js": {
+      "default": "./dist/workers/LASLAZWorker.js"
     }
   },
   "types": "./dist/index.d.ts",
+  "peerDependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0"
+  },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && node scripts/build-assets.mjs",
     "dev:demo": "vite --config demo/vite.config.ts",
     "build:demo": "vite build --config demo/vite.config.ts",
     "preview:demo": "vite preview --config demo/vite.config.ts",
     "typecheck": "tsc -p tsconfig.build.json --noEmit && tsc -p demo/tsconfig.json",
     "lint": "eslint src demo --ignore-pattern demo/dist",
     "format:check": "prettier --check src tests demo vite.config.ts tsconfig.build.json package.json eslint.config.js --ignore-path .gitignore",
-    "test": "node --test tests/*.test.mjs"
+    "test": "npm run build && node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

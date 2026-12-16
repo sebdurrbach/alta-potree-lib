@@ -40,8 +40,9 @@ rendering and npm publishing are outside the current scope.
   branches but not yet supported by measured browser baselines.
 - EPT binary and Zstandard root decoding and browser fixture wiring now pass
   after tasks 010 and 006 completed the loader repair and Chromium baseline.
-- The current public entry and loader lifecycle are viewer/global-state coupled;
-  a future supported API must explicitly separate loading, rendering and UI.
+- The legacy Potree entry and loader lifecycle remain viewer/global-state
+  coupled. The new library entry has a typed POC binary/LAS/LAZ root loader;
+  progressive child-node loading remains pending task 012.
 
 ## Library architecture decisions
 
@@ -50,6 +51,9 @@ rendering and npm publishing are outside the current scope.
   loading, resource and cache lifecycles.
 - Loading uses typed promises, `AbortSignal`, structured errors and explicit
   asset resolution. Loaded scene objects expose idempotent disposal.
+- The first implementation returns a consumer-instance `THREE.Points` object
+  for the POC root node. Three.js and `@types/three` are pinned to `0.187.0`,
+  the only version validated in the packed browser consumer.
 - A session/resource owner may centralize workers, cache/LRU and in-flight
   loading. It must not require jQuery or a viewer.
 - Initial format migration is POC binary/LAS/LAZ, then EPT LAZ/COPC. EPT binary

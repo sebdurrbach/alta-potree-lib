@@ -100,13 +100,21 @@ representative fixtures and browser baselines exist. Unsupported formats
 must reject with a typed unsupported-format error; silent logging is not a
 supported fallback.
 
+Task 007 implements the first increment as `loadPointCloud(url, options)`,
+returning a consumer-instance `THREE.Points` root node with `pointCount` and
+idempotent `dispose()`. The options retain `AbortSignal` and provide an
+`assetUrl` resolver for hierarchy, point-data and decoder assets. POC loading
+currently loads only the root; progressive child-node loading is tracked by
+task 012. Three.js and `@types/three` are pinned to `0.187.0` until broader
+compatibility evidence is collected.
+
 ### Three.js and assets
 
-The library will consume one consumer-provided Three.js instance. Three.js
-remains a peer dependency and is not bundled into core. The initial range
-is deferred until implementation compatibility is tested; the measured
-scaffold baseline is Three.js `0.187.0`. The core must not import the
-vendored copy or dynamically load a second copy.
+The library consumes one consumer-provided Three.js instance. Three.js and
+`@types/three` are peer dependencies pinned to `0.187.0`, the only version
+validated by the implementation so far. Broader compatibility ranges remain
+deferred. The core must not import the vendored copy or dynamically load a
+second copy.
 
 Worker, shader and WASM assets must be resolved through explicit packaged
 asset URLs or documented bundler hooks. `scriptPath` and `window.Copc`

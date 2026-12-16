@@ -55,7 +55,7 @@ test("development and built demos render and expose errors", async () => {
         await page.waitForSelector('#render-status[data-state="ready"]');
         assert.match(
           await page.locator("#library-status").innerText(),
-          /Library source loaded .* scaffold does not yet load point clouds/,
+          /Library source loaded \(\d+ exports\)\./,
         );
         assert.equal(await page.locator("#scene canvas").count(), 1);
         const screenshot = await page.locator("#scene canvas").screenshot();
