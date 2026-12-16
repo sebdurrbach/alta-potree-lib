@@ -1,5 +1,10 @@
 # Experimental point-cloud library
 
+The project aims to bring most Potree capabilities and tools to a typed
+Three.js viewer library without imposing an application UI.
+**That viewer is not implemented yet**; the current package is the lower-level
+loader described below.
+
 This private package exports a typed, browser-only loader for Potree `cloud.js`
 metadata (POC binary, LAS and LAZ), Entwine `ept.json` metadata (EPT binary,
 LAZ and Zstandard), and COPC `.copc.laz` files. It returns a `THREE.Points`

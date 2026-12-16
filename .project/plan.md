@@ -9,13 +9,21 @@ task files are the source of truth for task status. See
 
 ## Context and direction
 
-The goal is a maintainable, type-safe browser/WebGL library for point clouds
-that can be installed from npm, integrates cleanly with Three.js, exposes
-business logic independently of any application UI, and uses current,
-validated tooling. Reconsider the viewer-centric architecture rather than
-assuming its API must survive. Intentional breaking changes need explicit
-decisions and migration documentation. Node is the tooling runtime, not a
-supported rendering runtime. Publishing requires separate approval.
+The goal is a maintainable, type-safe npm package for frontend applications
+that provides a Three.js point-cloud viewer through a clear programmatic API,
+without imposing an application UI. The default end goal is to port most
+Potree capabilities and tools with technical improvements, not to reproduce
+its UI or preserve its viewer API. Mounting a viewer, loading a cloud by URL,
+and changing camera or colorimetry illustrate how developers would use the
+library; they are neither a feature shortlist nor a release priority list.
+
+Inventory Potree's capabilities and workflows before deciding what ships
+when. Capabilities omitted from an early milestone remain in scope for
+planning unless the project owner explicitly approves an exclusion.
+Lower-level Three.js integration remains available. Intentional breaking
+changes need explicit decisions and migration documentation. Node is the
+tooling runtime, not a supported rendering runtime. Publishing requires
+separate approval.
 
 ## Current setup
 
@@ -60,13 +68,28 @@ supported rendering runtime. Publishing requires separate approval.
 2. **Complete:** inventory supported formats and user journeys; representative
    POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard and COPC browser baselines pass.
    Potree 2.0 and Arena4D need separate baseline fixtures before support claims.
-3. Design a minimal typed lifecycle and Three.js integration; decide whether a
-   viewer is optional or absent, asset ownership, errors and supported formats.
-4. Extract and migrate small tested components; remove global/UI dependencies,
-   replace or isolate vendored dependencies, and upgrade Three.js incrementally.
-5. Validate packaged consumers and browser behavior, resource disposal and
-   representative workloads; measure before optimizing.
-6. Only after explicit approval, determine release and publishing policy.
+3. **Partially complete:** typed loading lifecycle and Three.js boundary are
+   specified and implemented for the initial format set. The viewer decision
+   is updated by [ADR 0004](adr/0004-ui-free-viewer.md); design its API and
+   resource ownership in [022](tasks/022-viewer-api-design.md).
+4. **In progress:** typed loaders, sessions and explicit node expansion
+   are implemented. After viewer design, render a real cloud in the demo
+   ([014](tasks/014-real-cloud-demo.md)) and measure multilevel workloads
+   ([015](tasks/015-streaming-baseline.md)). Use the measurements to bound
+   streaming work ([016](tasks/016-streaming-limits.md)), add camera-driven
+   LOD ([017](tasks/017-camera-lod.md)), and bound resident node resources
+   ([018](tasks/018-node-residency.md)).
+5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
+   Inventory Potree's capabilities and tools and sequence their migration
+   in [019](tasks/019-initial-support-scope.md). Colorimetry
+   ([024](tasks/024-viewer-colorimetry.md)) is one capability increment, not
+   the scope of the viewer. Validate a private initial package candidate
+   against the scope selected in 019 ([020](tasks/020-package-readiness.md)).
+   Complete the remaining planned ports and verify the broader goal in
+   [025](tasks/025-parity-validation.md).
+6. Only after package readiness and explicit approval, determine release and
+   publishing policy ([021](tasks/021-release-policy.md)). Publishing itself
+   requires separate authorization.
 
 Task [004: API and architecture design](tasks/004-architecture.md) is complete
 and records the accepted boundary in [ADR 0003](adr/0003-library-api-architecture.md).
@@ -78,5 +101,57 @@ and [008: typed EPT/COPC loader lifecycle](tasks/008-ept-copc-lifecycle.md)
 are complete. Task [009: resource session and viewer boundary](tasks/009-resource-session.md)
 is complete. Task [012: progressive POC nodes](tasks/012-poc-progressive-nodes.md)
 and task [013: progressive EPT/COPC nodes](tasks/013-ept-copc-progressive-nodes.md)
-are complete. All current loader tasks are complete; future viewer migration
-remains a separately scoped architecture step.
+are complete.
+
+## Pipeline review: 2026-12-16
+
+At library implementation commit `fb9a8bd`, all 13 prior tasks were done.
+The experimental package loads all initial formats and their direct children
+in the packed Chromium consumer. Those checks do not render the loaded nodes;
+the WebGL demo still renders synthetic data. The session only limits initial
+cloud loads; node expansion, camera selection and bounded residency are gaps.
+The package is private and the current evidence does not establish a broader
+browser, bundler or Three.js matrix, a deployment CSP, or performance targets.
+
+- `npm --prefix packages/library test` passed all five tests (including build,
+  demo, packed consumer and loader checks).
+- `npm --prefix packages/library run typecheck`, `npm --prefix packages/library
+  run lint`, and `npm --prefix packages/library run format:check` passed.
+- `cd packages/library && npm pack --dry-run --json` included declarations,
+  workers, WASM and notices, and excluded project guidance. Root
+  `npm pack --dry-run --json` also excluded project guidance but describes
+  the legacy package, not the library.
+
+Added tasks 014–021 with prerequisites and acceptance criteria. Task 014 is
+next and was not started during this review. Corrected the root README's
+outdated description of the library; this review changes no runtime API or
+usage.
+
+## Goal alignment: 2026-12-16
+
+The project owner clarified that a UI-free, library-provided viewer and
+eventual Potree functional coverage are the goal, not merely a loader for
+applications to integrate manually. ADR 0004 corrects the conflicting parts
+of ADR 0003. Added tasks 022–025 and updated 014, 019 and 020: viewer API
+design is the next ready task; initial package readiness and eventual
+functional parity are separate gates. Updated both READMEs to distinguish the
+future viewer from the current loader. No runtime behavior changed.
+
+Validation: `git diff --check` passed; a Node script checked task records,
+planned dependency cycles, task 022 prerequisites and relative links. Root
+and library `npm pack --dry-run --json` checks confirmed project guidance
+remains excluded.
+
+### Capability scope clarification
+
+The project owner clarified that the examples are illustrative and that
+most Potree tools and capabilities should be ported by default. Updated
+the requirements, ADR, both READMEs and planning tasks accordingly. Task 019
+selects the initial capability set from the upstream inventory; task 020
+validates that set and task 025 verifies the broader goal. Colorimetry
+remains planned, but is no longer an unconditional prerequisite of 020.
+Task 022 remains next; no implementation task was started.
+
+Validation: `git diff --check` and the Node task/link checks passed; task
+prerequisites agree with the index and remain acyclic. Root and library
+`npm pack --dry-run --json` still exclude project guidance.

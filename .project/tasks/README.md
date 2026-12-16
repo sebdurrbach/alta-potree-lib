@@ -13,6 +13,9 @@ needed. Update user-facing library API/usage documentation when the task
 changes public API, usage or observable behavior, or corrects a documentation
 gap. Otherwise, record why no library documentation update is needed.
 Follow-ups are separate tasks, not automatic extensions of the current task.
+This backlog is not a feature shortlist. Task 019 inventories upstream tools
+and capabilities and adds the missing port tasks; an early milestone or
+example does not exclude other capabilities.
 
 | Task | Status | Prerequisites |
 | --- | --- | --- |
@@ -29,3 +32,19 @@ Follow-ups are separate tasks, not automatic extensions of the current task.
 | [011: version project guidance and document library changes](011-version-guidance-and-docs.md) | done | 001 |
 | [012: progressive POC child-node loading](012-poc-progressive-nodes.md) | done | 007, 009 |
 | [013: progressive EPT/COPC child-node loading](013-ept-copc-progressive-nodes.md) | done | 008, 009 |
+| [014: render a real cloud in the browser demo](014-real-cloud-demo.md) | pending | 005, 012, 013, 022 |
+| [015: measure streaming and rendering workloads](015-streaming-baseline.md) | pending | 014 |
+| [016: bound streaming work](016-streaming-limits.md) | pending | 015 |
+| [017: add camera-driven level of detail](017-camera-lod.md) | pending | 016 |
+| [018: bound resident node resources](018-node-residency.md) | pending | 017 |
+| [019: inventory Potree capabilities and plan support](019-initial-support-scope.md) | pending | 003, 004, 013, 022 |
+| [020: validate the package for initial consumers](020-package-readiness.md) | pending | 018, 019, 023, initial-scope tasks from 019 |
+| [021: define release policy](021-release-policy.md) | blocked | 020, explicit approval for release planning |
+| [022: design the UI-free viewer API](022-viewer-api-design.md) | pending | 004, 009, 013 |
+| [023: implement the viewer foundation](023-viewer-lifecycle.md) | pending | 018, 022 |
+| [024: add viewer colorimetry](024-viewer-colorimetry.md) | pending | 019, 022, 023 |
+| [025: validate the Potree capability goal](025-parity-validation.md) | pending | 019, 020, required capability tasks from 019 |
+
+Start with **022**. After its design, 014 begins the measured rendering path;
+019 inventories and schedules the remaining Potree capabilities. Do not start
+a follow-up as part of another task.

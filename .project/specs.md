@@ -2,10 +2,20 @@
 
 ## Scope and requirements
 
-- Browser/WebGL library installed via npm, with TypeScript declarations and
-  a documented supported Three.js integration.
-- Separate point-cloud loading, scene/rendering logic and lifecycle from
-  application UI; do not require jQuery or a built-in viewer for consumers.
+- Browser/WebGL npm library importable into frontend applications, with
+  TypeScript declarations and a clear, type-safe programmatic API.
+- Provide a library-managed Three.js viewer with no imposed sidebar or
+  application UI. Mounting it in a DOM element, loading clouds by URL, and
+  changing camera settings or colorimetry are examples of programmatic use,
+  not an exhaustive feature list or a first-release checklist.
+- Port most Potree capabilities and tools by default, separating the
+  underlying behavior from upstream UI and without promising legacy API
+  compatibility. Inventory all upstream capability families, including tools
+  not named in the examples. Assign them to milestones or record an explicit
+  owner-approved exclusion; deferring a capability does not remove it.
+- Separate loading, scene/rendering and lifecycle from application UI; retain
+  lower-level integration into an application-owned Three.js scene without
+  requiring a viewer, jQuery or legacy globals.
 - Maintain explicit ownership, errors, cancellation and cleanup; provide
   testable APIs and meaningful documentation.
 - Update dependencies and practices based on compatibility evidence;
@@ -14,7 +24,7 @@
   can be recovered; do not include secrets, private data, local datasets or
   editor preferences.
 
-## Current phase acceptance criteria
+## Completed setup acceptance criteria
 
 - Public upstream fork verified under the specified account; release publishing
   disabled, with original provenance preserved.
@@ -25,12 +35,30 @@
 - Build-tool asset handling is checked with a worker, shader and WASM, including
   a built browser consumer; limitations are documented.
 
-## Deferred decisions
+## Next milestone acceptance criteria
 
-Supported point-cloud formats, browser targets, Three.js versions, API shape,
-viewer status, compatibility policy, performance targets, package identity
-and release process require evidence and explicit decisions. Node server-side
-rendering and npm publishing are outside the current scope.
+- A typed, UI-free library viewer loads and renders real data, progressively
+  refines visible data, and releases its owned resources. It exposes the
+  capabilities selected for this milestone in task 019. Lower-level
+  application-owned Three.js integration remains usable.
+- Streaming work and resident resources have explicit, tested bounds.
+  Use documented representative workloads to compare responsiveness and
+  resource use before and after the changes, and verify cleanup.
+- A private tarball passes fresh browser consumer checks across the chosen
+  support matrix, including the viewer journey, real decoder assets,
+  deployment constraints, declarations and notices. Document install,
+  usage and migration and distinguish milestone scope from the broader
+  Potree port.
+
+## Open decisions
+
+Task [022](tasks/022-viewer-api-design.md) designs the viewer and ownership
+contracts. Task [019](tasks/019-initial-support-scope.md) inventories Potree
+capabilities and tools, selects what to ship in each increment, and sets
+format and compatibility targets. Baselines precede budget and performance
+decisions. Package identity and release policy require approval after
+readiness. Node server-side rendering and npm publishing are outside the
+current scope.
 
 ## Inventory decisions
 
@@ -49,8 +77,9 @@ rendering and npm publishing are outside the current scope.
 ## Library architecture decisions
 
 - The npm library core is browser-only, UI-independent and Three.js-integrated.
-  Applications own renderer, scene, camera and scheduling; the library owns
-  loading, resource and cache lifecycles.
+  The current loader leaves renderer, scene, camera and scheduling to the
+  application. The target also provides a UI-free viewer with explicit
+  ownership; see [ADR 0004](adr/0004-ui-free-viewer.md).
 - Loading uses typed promises, `AbortSignal`, structured errors and explicit
   asset resolution. Loaded scene objects expose idempotent disposal.
 - The implementation returns consumer-instance `THREE.Points` objects for POC,

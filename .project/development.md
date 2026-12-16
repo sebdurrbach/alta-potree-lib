@@ -23,8 +23,10 @@ licenses and avoid unrelated rewrites.
 5. Review the task pipeline against the findings, including remaining work,
    risks, blockers and dependencies. Update existing tasks or add focused
    follow-up tasks when needed, with prerequisites and acceptance criteria;
-   update the task index and affected plan, specs or ADRs. Record the review
-   in the current task, including when no pipeline changes are needed.
+   update the task index and affected plan, specs or ADRs. Track capability
+   gaps found in Potree; absence from an example or current milestone is not
+   an exclusion. Record the review in the current task, including when no
+   pipeline changes are needed.
 6. Update the library's user-facing API and usage documentation when a task
    adds or changes public API, usage, or observable behavior, or fixes a
    documentation gap. If the task does not warrant a library-doc change, record

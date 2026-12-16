@@ -1,6 +1,6 @@
 # ADR 0003: Library API and architecture
 
-- Status: accepted
+- Status: accepted; partially superseded by [ADR 0004](0004-ui-free-viewer.md)
 - Related task: [004](../tasks/004-architecture.md)
 - Supersedes: none
 
@@ -18,6 +18,11 @@ and COPC as representative passing formats in this checkout. Potree 2.0
 can be claimed.
 
 ## Decision
+
+ADR 0004 supersedes this record where it requires all rendering resources to
+be application-owned, treats a viewer as optional to the product, or rejects
+a composed viewer facade. The implementation and ownership descriptions
+below remain useful historical context for the current loader.
 
 ### Public boundary
 
@@ -175,18 +180,22 @@ boundless behavior, compatibility or performance requires it.
 
 ## Migration sequence
 
-1. Extract and type a POC binary/LAS/LAZ loader that returns Three.js scene
+1. **Complete:** Extract and type a POC binary/LAS/LAZ loader that returns Three.js scene
    objects and has explicit asset, cancellation and disposal contracts.
 2. **Complete:** Extract EPT and COPC behind the same contracts, including
    task 006's binary and Zstandard browser baselines.
 3. **Complete:** Introduce an explicit session/resource owner with bounded
    loading and GPU disposal; migrated core paths use no global viewer, worker
    pool or cache state.
-4. Move or adapt only application-facing viewer behavior in a separate
-   optional adapter. Do not depend on it from core examples or tests.
-5. Publish declarations and packed-browser tests as each migrated format
-   passes; defer package identity and publishing until format and lifecycle
-   behavior is established.
+4. **Complete:** Add explicit node expansion across the initial formats and
+   validate declaration and decoder delivery in packed Chromium consumers.
+5. Prove real-data rendering in an application-owned Three.js scene, then
+   measure before designing bounded streaming, a UI-independent refinement
+   policy and resident resource limits. See the [task index](../tasks/README.md).
+6. Follow ADR 0004 and task 019 to plan ports of Potree capabilities and tools.
+   The low-level core must not depend on the viewer or legacy UI.
+7. Validate the private artifact against the chosen support matrix. Defer
+   package identity and publishing policy until readiness and approval.
 
 Each step keeps the upstream implementation unchanged until its replacement
 passes focused unit, type and headless-browser coverage. The migration adds

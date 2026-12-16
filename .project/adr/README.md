@@ -8,4 +8,5 @@ decisions and update this index whenever a decision changes.
 | --- | --- | --- |
 | [0001](0001-local-project-guidance.md) | accepted | Versioned project guidance |
 | [0002](0002-scaffold-build.md) | accepted | Scaffold build and asset spike |
-| [0003](0003-library-api-architecture.md) | accepted | Library API and architecture |
+| [0003](0003-library-api-architecture.md) | accepted; partly superseded by 0004 | Library API and architecture |
+| [0004](0004-ui-free-viewer.md) | accepted | UI-free viewer as a library capability |
