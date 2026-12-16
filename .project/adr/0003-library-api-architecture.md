@@ -1,0 +1,170 @@
+# ADR 0003: Library API and architecture
+
+- Status: accepted
+- Related task: [004](../tasks/004-architecture.md)
+- Supersedes: none
+
+## Context
+
+The inherited public entry is a callback-based, viewer-oriented UMD bundle.
+It combines point-cloud loading, scene objects, rendering, navigation, tools,
+UI and jQuery into one global module. Loading also depends on global Potree
+state, script/resource paths, worker globals and legacy `window` libraries.
+HTTP, worker, hierarchy and cache lifetimes have no common typed contract.
+
+The measured baselines establish POC binary, POC LAS, POC LAZ, EPT LAZ and
+COPC as representative passing formats in this checkout. EPT binary and
+Zstandard fixture wiring exposed a legacy loader/node incompatibility; they
+need repair and a passing baseline. Potree 2.0 `metadata.json` and Arena4D
+`.vpc` need real browser fixtures before support can be claimed.
+
+## Decision
+
+### Public boundary
+
+Create a browser-only npm library around an application-owned Three.js scene.
+The supported core API will be UI-independent and will not require jQuery or
+a built-in viewer.
+
+The consumer owns:
+
+- the `THREE.WebGLRenderer`, `THREE.Scene` and camera;
+- application navigation and input;
+- the lifetime and placement of returned scene objects;
+- animation/render scheduling.
+
+The library owns:
+
+- format selection and metadata loading;
+- resource and decoder asset resolution;
+- worker and network request ownership;
+- node loading, caching and GPU geometry/material lifecycle.
+
+### Loading contract
+
+The future supported loading API will use promises and structured errors:
+
+```ts
+interface PointCloudLoadOptions {
+  signal?: AbortSignal;
+  assetUrl?: (asset: PointCloudAsset) => string | URL;
+}
+
+type PointCloudLoadResult =
+  | { type: "pointcloud"; pointCloud: THREE.Object3D }
+  | never;
+
+declare function loadPointCloud(
+  url: string | URL,
+  options?: PointCloudLoadOptions,
+): Promise<PointCloudLoadResult>;
+```
+
+The initial shape is intentionally small. Concrete types may refine this
+interface during implementation, but it must preserve `AbortSignal`,
+structured failures and ownership of the loaded Three.js object.
+
+Loading errors must identify the stage and source instead of only logging:
+unsupported URL/metadata, network or metadata parse, decoder initialization,
+worker failure and cancellation. Cancellation must settle the promise rather
+than leave it pending or silently fall back.
+
+Loaded point clouds are Three.js scene objects or expose a documented
+Three.js scene-object adapter. Removal from the scene is not sufficient:
+`dispose()` must release library-owned GPU, worker, cache and in-flight
+request resources and must be idempotent.
+
+### Session and rendering
+
+Loading and scene/rendering state should be split behind small interfaces.
+An optional `PointCloudSession` or equivalent may own global cache/worker
+resources and expose `update(camera)` or the equivalent for visibility,
+loading and disposal. A loader may be used without the session, but the
+session contract must make resource ownership explicit.
+
+The core must not depend on an application `Viewer`, DOM element, jQuery,
+`window.Potree`, `document.currentScript`, or the inherited sidebar and
+navigation classes. If a viewer adapter is useful, it will be a separate
+optional package/module and will adapt rather than define core behavior.
+
+### Format support
+
+The initial implementation scope is evidence-gated:
+
+1. POC binary, LAS and LAZ.
+2. EPT LAZ and COPC, after real decoder assets and fixtures are wired.
+3. EPT binary and Zstandard only after task 006's Chromium baseline passes.
+
+Potree 2.0 `metadata.json` and Arena4D `.vpc` remain inventoried only until
+representative fixtures and browser baselines exist. Unsupported formats
+must reject with a typed unsupported-format error; silent logging is not a
+supported fallback.
+
+### Three.js and assets
+
+The library will consume one consumer-provided Three.js instance. Three.js
+remains a peer dependency and is not bundled into core. The initial range
+is deferred until implementation compatibility is tested; the measured
+scaffold baseline is Three.js `0.187.0`. The core must not import the
+vendored copy or dynamically load a second copy.
+
+Worker, shader and WASM assets must be resolved through explicit packaged
+asset URLs or documented bundler hooks. `scriptPath` and `window.Copc`
+globals are not supported contracts. The implementation must also document
+CSP and bundler consequences for inline workers and WASM, including the
+known blob-worker requirement discovered by the asset spike.
+
+## Alternatives considered
+
+### Preserve the inherited viewer API
+
+Rejected for the supported library API. It couples loading and rendering to
+jQuery, the DOM, navigation, global state and a callback return shape.
+Compatibility code may be considered as a thin adapter after core extraction,
+but it must not become the new public model.
+
+### One class combines loader, scene, renderer and viewer
+
+Rejected. It obscures ownership and makes cancellation, disposal and
+headless/integrated Three.js consumers difficult to test. The core can share
+implementation primitives but exposes loading and scene/session behavior
+separately.
+
+### Implement a custom WebGL point renderer
+
+Rejected for the migration increment. Use supported Three.js objects,
+materials and scenes first; evaluate a lower-level renderer only when measured
+boundless behavior, compatibility or performance requires it.
+
+## Consequences and risks
+
+- Consumers will need to add Three.js and pass it through their bundler,
+  rather than receiving a bundled legacy copy.
+- Migration is intentionally breaking: callback/loading events, global
+  resource state and script-path discovery are not preserved as typed API
+  contracts.
+- Asset resolution remains the largest cross-bundler risk. Real decoders,
+  workers and WASM must be tested in packed consumers and CSP configurations.
+- POC, EPT and COPC implementations may have format-specific resource models;
+  they must converge on the shared promise, cancellation and disposal contract
+  rather than exposing raw callbacks.
+- The optional viewer adapter may retain jQuery and DOM dependencies, but
+  those dependencies stay outside core.
+
+## Migration sequence
+
+1. Extract and type a POC binary/LAS/LAZ loader that returns Three.js scene
+   objects and has explicit asset, cancellation and disposal contracts.
+2. Extract EPT and COPC behind the same contracts, including task 006's binary
+   and Zstandard browser baselines before claiming those formats.
+3. Introduce an explicit session/resource owner for worker pools, cache/LRU,
+   loading limits and GPU disposal; remove global state from migrated paths.
+4. Move or adapt only application-facing viewer behavior in a separate
+   optional adapter. Do not depend on it from core examples or tests.
+5. Publish declarations and packed-browser tests as each migrated format
+   passes; defer package identity and publishing until format and lifecycle
+   behavior is established.
+
+Each step keeps the upstream implementation unchanged until its replacement
+passes focused unit, type and headless-browser coverage. The migration adds
+task prerequisites instead of expanding an already-running task.
