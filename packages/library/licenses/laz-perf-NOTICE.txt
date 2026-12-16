@@ -1,0 +1,3 @@
+The Copc.js decoder bundle includes laz-perf, Copyright 2022 Rapidlasso GmbH,
+licensed under the Apache License, Version 2.0. The associated license is
+included as laz-perf-Apache-2.0.txt.

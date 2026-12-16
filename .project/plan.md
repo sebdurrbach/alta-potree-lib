@@ -36,12 +36,12 @@ supported rendering runtime. Publishing requires separate approval.
   default branch. Actions was disabled until that removal was verified, then
   re-enabled; the only registered workflow is the non-publishing scaffold CI.
   Never publish `@potree/potree-dist` from this fork.
-- An isolated private TypeScript library in `packages/library` now exports a
-  typed POC binary/LAS/LAZ root-node loader with Three.js integration,
-  cancellation and disposal; see [task 007](tasks/007-poclifecycle.md).
-  Progressive child-node loading, EPT/COPC and resource sessions remain
-  separate tasks. The package pins the only tested Three.js peer version,
-  `0.187.0`.
+- An isolated private TypeScript library in `packages/library` now exports
+  typed POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard, and COPC root-node
+  loaders with Three.js integration, cancellation and disposal; see tasks
+  [007](tasks/007-poclifecycle.md) and [008](tasks/008-ept-copc-lifecycle.md).
+  Progressive child-node loading and resource sessions remain separate tasks.
+  The package pins the only tested Three.js peer version, `0.187.0`.
 - A local Vite browser demo is available in `packages/library`; see
   [task 005](tasks/005-browser-demo.md). It imports the scaffold and renders
   synthetic points directly with Three.js, not the library. It is not a
@@ -71,7 +71,9 @@ and records the accepted boundary in [ADR 0003](adr/0003-library-api-architectur
 Tasks [010: EPT loader repair](tasks/010-ept-binary-loader-repair.md) and
 [006: EPT browser fixture wiring](tasks/006-ept-fixtures.md) are complete.
 Both EPT binary and Zstandard fixtures now pass the Chromium root-decoding
-baseline. Task [007: typed POC loader lifecycle](tasks/007-poclifecycle.md)
-is complete; task 008 is now ready. Task [012: progressive POC child-node
-loading](tasks/012-poc-progressive-nodes.md) follows the resource-session
-boundary in task 009.
+baseline. Tasks [007: typed POC loader lifecycle](tasks/007-poclifecycle.md)
+and [008: typed EPT/COPC loader lifecycle](tasks/008-ept-copc-lifecycle.md)
+are complete. Task [009: resource session and viewer boundary](tasks/009-resource-session.md)
+is now ready. Progressive POC and EPT/COPC nodes are tracked separately in
+tasks [012](tasks/012-poc-progressive-nodes.md) and
+[013](tasks/013-ept-copc-progressive-nodes.md), both following task 009.

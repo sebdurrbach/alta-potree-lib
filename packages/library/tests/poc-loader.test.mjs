@@ -61,13 +61,28 @@ async function serveFixtures() {
         new URL(request.url, "http://localhost").searchParams.get("delay") ?? 0,
       );
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-      response.writeHead(200, {
+      const range = request.headers.range?.match(/^bytes=(\d+)-(\d+)$/);
+      const start = range ? Number(range[1]) : 0;
+      const end = range ? Number(range[2]) : info.size - 1;
+      if (range && (start < 0 || end < start || end >= info.size)) {
+        response
+          .writeHead(416, { "Content-Range": `bytes */${info.size}` })
+          .end();
+        return;
+      }
+      const headers = {
         "Access-Control-Allow-Origin": "*",
-        "Content-Length": info.size,
+        "Access-Control-Allow-Headers": "Range",
+        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges",
+        "Accept-Ranges": "bytes",
+        "Content-Length": end - start + 1,
         "Content-Type":
           contentTypes[path.extname(file)] ?? "application/octet-stream",
-      });
-      createReadStream(file).pipe(response);
+      };
+      if (range)
+        headers["Content-Range"] = `bytes ${start}-${end}/${info.size}`;
+      response.writeHead(range ? 206 : 200, headers);
+      createReadStream(file, range ? { start, end } : undefined).pipe(response);
     } catch (error) {
       response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
     }
@@ -77,7 +92,7 @@ async function serveFixtures() {
 }
 
 test(
-  "packed POC loaders decode binary, LAS and LAZ with lifecycle ownership",
+  "packed point-cloud loaders decode supported formats with lifecycle ownership",
   { timeout: 180000 },
   async () => {
     const temp = await mkdtemp(path.join(os.tmpdir(), "potree-poc-loader-"));
@@ -148,21 +163,46 @@ test(
         path.join(consumer, "main.js"),
         `import { loadPointCloud, PointCloudLoadError } from "@sebdurrbach/alta-potree-lib";
 import lazWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/LASLAZWorker.js?url";
+        import eptWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTDecoderWorker.js?url";
+        import eptZstandardWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTZstandardDecoderWorker.js?url";
+        import copcWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/CopcDecoderWorker.js?url";
+        import lazPerfWasmUrl from "@sebdurrbach/alta-potree-lib/workers/laz-perf.wasm?url";
 import { Points } from "three";
 
 const origin = new URLSearchParams(location.search).get("origin");
 const results = {};
+        const resolvedAssets = new Set();
+        function resolveAsset({ kind, url }) {
+          if (kind !== "decoder") return url;
+          const filename = url.pathname.split("/").pop();
+          const assets = {
+            "LASLAZWorker.js": lazWorkerUrl,
+            "EPTDecoderWorker.js": eptWorkerUrl,
+            "EPTZstandardDecoderWorker.js": eptZstandardWorkerUrl,
+            "CopcDecoderWorker.js": copcWorkerUrl,
+            "laz-perf.wasm": lazPerfWasmUrl
+          };
+          if (!assets[filename]) throw new Error("Unmapped decoder asset: " + filename);
+          resolvedAssets.add(filename);
+          return assets[filename];
+        }
 try {
-  for (const [name, folder] of [
-    ["binary", "lion_takanawa"],
-    ["las", "lion_takanawa_las"],
-    ["laz", "lion_takanawa_laz"],
+          for (const [name, folder, metadataFile] of [
+            ["binary", "lion_takanawa", "cloud.js"],
+            ["las", "lion_takanawa_las", "cloud.js"],
+            ["laz", "lion_takanawa_laz", "cloud.js"],
+            ["eptBinary", "lion_takanawa_ept_bin", "ept.json"],
+            ["eptLaz", "lion_takanawa_ept_laz", "ept.json"],
+            ["eptZstandard", "lion_takanawa_ept_zst", "ept.json"],
+            ["copc", null, "lion_takanawa.copc.laz"]
   ]) {
+            results.current = name;
+            const url = folder
+              ? new URL("/pointclouds/" + folder + "/" + metadataFile, origin)
+              : new URL("/pointclouds/" + metadataFile, origin);
     const cloud = await loadPointCloud(
-      new URL("/pointclouds/" + folder + "/cloud.js", origin),
-      name === "laz"
-        ? { assetUrl: ({ kind, url }) => kind === "decoder" ? lazWorkerUrl : url }
-        : undefined
+              url,
+              { assetUrl: resolveAsset }
     );
     if (!(cloud instanceof Points) || cloud.pointCount <= 0 ||
         cloud.geometry.getAttribute("position").count !== cloud.pointCount) {
@@ -192,14 +232,24 @@ try {
       materialDisposals
     };
   }
+  delete results.current;
 
   try {
-    await loadPointCloud(new URL("/unsupported/ept.json", origin));
+    await loadPointCloud(new URL("/unsupported/metadata.json", origin));
     throw new Error("unsupported format unexpectedly loaded");
   } catch (error) {
     if (!(error instanceof PointCloudLoadError) ||
         error.stage !== "unsupported-format") throw error;
     results.unsupportedStage = error.stage;
+  }
+
+  try {
+    await loadPointCloud(new URL("/unsupported-ept/ept.json", origin));
+    throw new Error("unsupported EPT data type unexpectedly loaded");
+  } catch (error) {
+    if (!(error instanceof PointCloudLoadError) ||
+        error.stage !== "unsupported-format") throw error;
+    results.unsupportedEptStage = error.stage;
   }
 
   const metadataController = new AbortController();
@@ -258,12 +308,35 @@ try {
     if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
     results.workerCancellation = error.stage;
   }
+
+    const eptWorkerController = new AbortController();
+    const eptWorkerCancellation = loadPointCloud(
+      new URL("/pointclouds/lion_takanawa_ept_bin/ept.json", origin),
+      {
+        signal: eptWorkerController.signal,
+        assetUrl: ({ kind, url }) => {
+          if (kind === "decoder" && url.pathname.endsWith("EPTDecoderWorker.js")) {
+            setTimeout(() => eptWorkerController.abort(), 50);
+            return new URL("/never-worker.js", location.href);
+          }
+          return resolveAsset({ kind, url });
+        }
+      }
+    );
+    try {
+      await eptWorkerCancellation;
+      throw new Error("EPT worker cancellation unexpectedly resolved");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+      results.eptWorkerCancellation = error.stage;
+    }
+    results.resolvedAssets = [...resolvedAssets].sort();
 } catch (error) {
   const causes = [];
   for (let cause = error; cause; cause = cause.cause) {
     causes.push(cause instanceof Error ? cause.stack : String(cause));
   }
-  results.error = causes.join("\\nCaused by: ");
+  results.error = results.current + ": " + causes.join("\\nCaused by: ");
 }
 document.body.textContent = JSON.stringify(results);
 `,
@@ -286,6 +359,23 @@ document.body.textContent = JSON.stringify(results);
           : {}),
       });
       const page = await browser.newPage();
+      const rangeRequests = [];
+      const copcRequests = [];
+      page.on("request", (request) => {
+        if (request.headers().range) rangeRequests.push(request.url());
+        if (request.url().endsWith("lion_takanawa.copc.laz")) {
+          copcRequests.push(Boolean(request.headers().range));
+        }
+      });
+      await page.route("**/unsupported-ept/ept.json", (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            dataType: "unsupported",
+            hierarchyType: "json",
+          }),
+        }),
+      );
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
@@ -305,16 +395,43 @@ document.body.textContent = JSON.stringify(results);
       );
       const result = JSON.parse(await page.locator("body").innerText());
       assert.equal(result.error, undefined, result.error);
-      for (const format of ["binary", "las", "laz"]) {
+      for (const format of [
+        "binary",
+        "las",
+        "laz",
+        "eptBinary",
+        "eptLaz",
+        "eptZstandard",
+        "copc",
+      ]) {
         assert(result[format].points > 0);
         assert.equal(result[format].sameThree, true);
         assert.equal(result[format].geometryDisposals, 1);
         assert.equal(result[format].materialDisposals, 1);
       }
       assert.equal(result.unsupportedStage, "unsupported-format");
+      assert.equal(result.unsupportedEptStage, "unsupported-format");
       assert.equal(result.metadataCancellation, "cancelled");
       assert.equal(result.hierarchyCancellation, "cancelled");
       assert.equal(result.workerCancellation, "cancelled");
+      assert.equal(result.eptWorkerCancellation, "cancelled");
+      assert(
+        rangeRequests.length > 0,
+        "COPC loader did not request byte ranges",
+      );
+      assert(copcRequests.length > 0 && copcRequests.every(Boolean));
+      for (const asset of [
+        "CopcDecoderWorker.js",
+        "EPTDecoderWorker.js",
+        "EPTZstandardDecoderWorker.js",
+        "LASLAZWorker.js",
+        "laz-perf.wasm",
+      ]) {
+        assert(
+          result.resolvedAssets.includes(asset),
+          `asset not resolved: ${asset}`,
+        );
+      }
       const declaration = await readFile(
         path.join(
           consumer,

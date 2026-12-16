@@ -21,6 +21,18 @@
     },
     "./workers/LASLAZWorker.js": {
       "default": "./dist/workers/LASLAZWorker.js"
+    },
+    "./workers/EPTDecoderWorker.js": {
+      "default": "./dist/workers/EPTDecoderWorker.js"
+    },
+    "./workers/EPTZstandardDecoderWorker.js": {
+      "default": "./dist/workers/EPTZstandardDecoderWorker.js"
+    },
+    "./workers/CopcDecoderWorker.js": {
+      "default": "./dist/workers/CopcDecoderWorker.js"
+    },
+    "./workers/laz-perf.wasm": {
+      "default": "./dist/workers/laz-perf.wasm"
     }
   },
   "types": "./dist/index.d.ts",

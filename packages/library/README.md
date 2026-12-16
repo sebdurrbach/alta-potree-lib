@@ -1,26 +1,42 @@
 # Experimental point-cloud library
 
-This private package exports a typed, browser-only POC loader for Potree
-`cloud.js` metadata (POC binary, LAS and LAZ). It returns a `THREE.Points`
+This private package exports a typed, browser-only loader for Potree `cloud.js`
+metadata (POC binary, LAS and LAZ), Entwine `ept.json` metadata (EPT binary,
+LAZ and Zstandard), and COPC `.copc.laz` files. It returns a `THREE.Points`
 instance containing the root node. Applications own the scene, camera,
 renderer and scheduling; the returned object owns its geometry and material
-and releases them through idempotent `dispose()`.
+and releases them through idempotent `dispose()`. Progressive child-node
+loading is not yet supported.
 
 Three.js is a peer dependency. Install a compatible Three.js version in the
 consumer and use the same instance for the library and application. TypeScript
 consumers also need the matching `@types/three` peer. The currently verified
-Three.js and type-definition peer versions are `0.187.0`. For LAZ, resolve the
-packaged classic decoder worker with the bundler's asset URL mechanism, as
-shown above; the application must allow its URL under its worker CSP policy.
+Three.js and type-definition peer versions are `0.187.0`. Resolve packaged
+decoder workers and WASM through the bundler's asset URL mechanism, as shown
+below; the application must allow their URLs under its worker and WASM CSP
+policies.
 
 ```ts
 import { loadPointCloud } from "@sebdurrbach/alta-potree-lib";
 import lazWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/LASLAZWorker.js?url";
+import eptWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTDecoderWorker.js?url";
+import eptZstandardWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTZstandardDecoderWorker.js?url";
+import copcWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/CopcDecoderWorker.js?url";
+import lazPerfWasmUrl from "@sebdurrbach/alta-potree-lib/workers/laz-perf.wasm?url";
 
-const cloud = await loadPointCloud("/pointclouds/example/cloud.js", {
+const decoderAssets = new Map([
+  ["LASLAZWorker.js", lazWorkerUrl],
+  ["EPTDecoderWorker.js", eptWorkerUrl],
+  ["EPTZstandardDecoderWorker.js", eptZstandardWorkerUrl],
+  ["CopcDecoderWorker.js", copcWorkerUrl],
+  ["laz-perf.wasm", lazPerfWasmUrl],
+]);
+const cloud = await loadPointCloud("/pointclouds/example/ept.json", {
   signal: abortController.signal,
   assetUrl: ({ kind, url }) => {
-    if (kind === "decoder") return lazWorkerUrl;
+    if (kind === "decoder") {
+      return decoderAssets.get(url.pathname.split("/").pop()) ?? url;
+    }
     return url;
   },
 });
@@ -33,10 +49,14 @@ cloud.dispose();
 
 `PointCloudLoadError` provides a `stage` and `source` for unsupported formats,
 metadata, hierarchy, point-data, decoder and cancellation failures. Aborting
-the supplied `AbortSignal` cancels outstanding requests and terminates an
-active LAZ decoder worker. This initial loader loads only the root node;
-progressive child-node loading and shared resource sessions are separate
-migration tasks.
+the supplied `AbortSignal` cancels outstanding requests and terminates active
+decoder workers. EPT binary, EPT LAZ, EPT Zstandard and COPC loads also require
+their packaged decoder worker URLs to be resolved by the consumer's bundler;
+EPT LAZ and COPC additionally require the packaged `laz-perf.wasm` URL. COPC
+sources must support HTTP byte ranges and, for cross-origin requests, allow the
+`Range` request header and expose `Content-Range`. The loader currently
+returns only the root node; progressive child-node loading and shared resource
+sessions are separate migration tasks.
 
 With Node.js 24 and npm, run:
 
@@ -53,8 +73,8 @@ The browser tests require Playwright's Chromium (`npx playwright install
 chromium`) or an existing Chrome/Chromium executable supplied through the
 `CHROME_PATH` environment variable. It builds and consumes packed test
 artifacts, including a representative worker, upstream shader and WASM asset.
-The loader tests cover local POC binary, LAS and LAZ fixtures in a packed
-browser consumer. The separate asset-spike test uses Vite's inline worker mode;
+The loader tests cover local POC binary, LAS and LAZ, EPT binary/LAZ/Zstandard,
+and COPC fixtures in a packed browser consumer. The separate asset-spike test uses Vite's inline worker mode;
 an application's Content Security Policy must permit blob workers. Library-
 mode WASM assets may be inlined, increasing bundle size.
 
@@ -67,6 +87,6 @@ browser. Stop the server with Ctrl+C. For a built version, run
 
 The demo imports the library source but currently renders synthetic points
 directly with Three.js. It does **not** load point-cloud files or demonstrate
-library rendering: the library has no such functionality yet. The page reports
-rendering errors; the browser console provides details. The demo is separate
-from the published package and the upstream viewer.
+the loader API; the library returns Three.js point objects but does not provide
+a renderer. The page reports rendering errors; the browser console provides
+details. The demo is separate from the package and the upstream viewer.

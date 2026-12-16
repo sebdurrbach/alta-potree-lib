@@ -35,14 +35,15 @@ rendering and npm publishing are outside the current scope.
 ## Inventory decisions
 
 - POC binary, LAS and LAZ, EPT binary/LAZ/Zstandard and COPC have passing local
-  Chromium baselines in the current checkout.
+  Chromium baselines and packed-library root-loader checks in the current
+  checkout. COPC decoding uses HTTP byte ranges.
 - Potree 2.0 `metadata.json` and Arena4D `.vpc` are inventoried as loader
   branches but not yet supported by measured browser baselines.
 - EPT binary and Zstandard root decoding and browser fixture wiring now pass
   after tasks 010 and 006 completed the loader repair and Chromium baseline.
 - The legacy Potree entry and loader lifecycle remain viewer/global-state
-  coupled. The new library entry has a typed POC binary/LAS/LAZ root loader;
-  progressive child-node loading remains pending task 012.
+  coupled. The new library entry has typed POC, EPT and COPC root loaders;
+  progressive POC nodes remain pending task 012 and EPT/COPC nodes task 013.
 
 ## Library architecture decisions
 
@@ -52,11 +53,12 @@ rendering and npm publishing are outside the current scope.
 - Loading uses typed promises, `AbortSignal`, structured errors and explicit
   asset resolution. Loaded scene objects expose idempotent disposal.
 - The first implementation returns a consumer-instance `THREE.Points` object
-  for the POC root node. Three.js and `@types/three` are pinned to `0.187.0`,
-  the only version validated in the packed browser consumer.
+  for POC, EPT and COPC root nodes. Three.js and `@types/three` are pinned to
+  `0.187.0`, the only version validated in the packed browser consumer.
 - A session/resource owner may centralize workers, cache/LRU and in-flight
   loading. It must not require jQuery or a viewer.
-- Initial format migration is POC binary/LAS/LAZ, then EPT LAZ/COPC. EPT binary
-  and Zstandard require tasks 010 and 006; Potree 2.0 and Arena4D remain unsupported.
+- Initial format migration now covers POC binary/LAS/LAZ and EPT
+  binary/LAZ/Zstandard plus COPC at the root-node level. Progressive node
+  loading remains pending; Potree 2.0 and Arena4D remain unsupported.
 - Three.js is a peer dependency with no second vendored instance. Peer range
   and viewer compatibility require implementation and browser evidence.

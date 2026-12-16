@@ -12,11 +12,10 @@ UI and jQuery into one global module. Loading also depends on global Potree
 state, script/resource paths, worker globals and legacy `window` libraries.
 HTTP, worker, hierarchy and cache lifetimes have no common typed contract.
 
-The measured baselines establish POC binary, POC LAS, POC LAZ, EPT LAZ and
-COPC as representative passing formats in this checkout. EPT binary and
-Zstandard fixture wiring exposed a legacy loader/node incompatibility; they
-need repair and a passing baseline. Potree 2.0 `metadata.json` and Arena4D
-`.vpc` need real browser fixtures before support can be claimed.
+The measured baselines establish POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard
+and COPC as representative passing formats in this checkout. Potree 2.0
+`metadata.json` and Arena4D `.vpc` need real browser fixtures before support
+can be claimed.
 
 ## Decision
 
@@ -93,20 +92,27 @@ The initial implementation scope is evidence-gated:
 
 1. POC binary, LAS and LAZ.
 2. EPT LAZ and COPC, after real decoder assets and fixtures are wired.
-3. EPT binary and Zstandard only after task 006's Chromium baseline passes.
+3. EPT binary and Zstandard after task 006's Chromium baseline passes.
+
+Tasks 007 and 008 implement these formats as typed, root-only `THREE.Points`
+loads with explicit worker/WASM asset resolution, cancellation and disposal.
+COPC uses HTTP byte ranges for header, hierarchy and root point data. The
+packed browser consumer verifies all supported format fixtures against the
+same Three.js instance. Progressive POC nodes remain task 012; progressive
+EPT/COPC nodes are task 013.
 
 Potree 2.0 `metadata.json` and Arena4D `.vpc` remain inventoried only until
 representative fixtures and browser baselines exist. Unsupported formats
 must reject with a typed unsupported-format error; silent logging is not a
 supported fallback.
 
-Task 007 implements the first increment as `loadPointCloud(url, options)`,
-returning a consumer-instance `THREE.Points` root node with `pointCount` and
-idempotent `dispose()`. The options retain `AbortSignal` and provide an
-`assetUrl` resolver for hierarchy, point-data and decoder assets. POC loading
-currently loads only the root; progressive child-node loading is tracked by
-task 012. Three.js and `@types/three` are pinned to `0.187.0` until broader
-compatibility evidence is collected.
+Tasks 007 and 008 implement `loadPointCloud(url, options)`, returning a
+consumer-instance `THREE.Points` root node with `pointCount` and idempotent
+`dispose()`. The options retain `AbortSignal` and provide an `assetUrl`
+resolver for hierarchy, point-data and decoder assets. All migrated formats
+currently load only the root; progressive child-node loading is tracked by
+tasks 012 and 013. Three.js and `@types/three` are pinned to `0.187.0` until
+broader compatibility evidence is collected.
 
 ### Three.js and assets
 
@@ -118,9 +124,12 @@ second copy.
 
 Worker, shader and WASM assets must be resolved through explicit packaged
 asset URLs or documented bundler hooks. `scriptPath` and `window.Copc`
-globals are not supported contracts. The implementation must also document
-CSP and bundler consequences for inline workers and WASM, including the
-known blob-worker requirement discovered by the asset spike.
+globals are not supported contracts. Decoder workers and their upstream
+globals are isolated from the library core; Copc.js/laz-perf and Zstandard
+license notices are retained in the package. COPC input requires HTTP range
+support. The implementation must also document CSP and bundler consequences
+for workers and WASM, including the known blob-worker requirement discovered
+by the asset spike.
 
 ## Alternatives considered
 
@@ -163,8 +172,8 @@ boundless behavior, compatibility or performance requires it.
 
 1. Extract and type a POC binary/LAS/LAZ loader that returns Three.js scene
    objects and has explicit asset, cancellation and disposal contracts.
-2. Extract EPT and COPC behind the same contracts, including task 006's binary
-   and Zstandard browser baselines before claiming those formats.
+2. **Complete:** Extract EPT and COPC behind the same contracts, including
+   task 006's binary and Zstandard browser baselines.
 3. Introduce an explicit session/resource owner for worker pools, cache/LRU,
    loading limits and GPU disposal; remove global state from migrated paths.
 4. Move or adapt only application-facing viewer behavior in a separate

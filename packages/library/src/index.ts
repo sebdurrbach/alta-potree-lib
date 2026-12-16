@@ -69,9 +69,35 @@ interface LasHeader {
   offset: [number, number, number];
 }
 
+interface EptDimension {
+  name: string;
+  type: "signed" | "unsigned" | "float";
+  size: number;
+  scale?: number;
+  offset?: number;
+}
+
+interface EptMetadata {
+  bounds: number[];
+  dataType: "binary" | "laszip" | "zstandard";
+  hierarchyType: "json";
+  schema: EptDimension[];
+}
+
 interface PointData {
   geometry: THREE.BufferGeometry;
   pointCount: number;
+}
+
+interface DecodedRoot {
+  pointCount: number;
+  positions: ArrayBuffer;
+  colors?: ArrayBuffer;
+  intensity?: ArrayBuffer;
+  classification?: ArrayBuffer;
+  bounds?: { min: number[]; max: number[] };
+  origin?: number[];
+  extents?: number[];
 }
 
 const typeSizes: Record<string, number> = {
@@ -268,6 +294,91 @@ async function fetchArrayBuffer(
   }
 }
 
+async function fetchRange(
+  url: URL,
+  start: number,
+  end: number,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end <= start
+  ) {
+    throw new PointCloudLoadError(
+      "points",
+      url.href,
+      "COPC decoder requested an invalid byte range.",
+    );
+  }
+  checkCancelled(signal, url.href);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { Range: `bytes=${start}-${end - 1}` },
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        url.href,
+        "Point-cloud loading was cancelled.",
+        { cause: error },
+      );
+    }
+    throw new PointCloudLoadError(
+      "points",
+      url.href,
+      `Failed to fetch COPC byte range ${start}-${end - 1}.`,
+      { cause: error },
+    );
+  }
+  const contentRange = response.headers.get("content-range");
+  if (
+    response.status !== 206 ||
+    contentRange
+      ?.match(/^bytes (\d+)-(\d+)\/(?:\d+|\*)$/)
+      ?.slice(1)
+      .join() !== `${start},${end - 1}`
+  ) {
+    await response.body?.cancel();
+    throw new PointCloudLoadError(
+      "points",
+      url.href,
+      `COPC source did not return the requested byte range (${start}-${end - 1}).`,
+    );
+  }
+  try {
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength !== end - start) {
+      throw new PointCloudLoadError(
+        "points",
+        url.href,
+        `COPC byte range ${start}-${end - 1} has an invalid length.`,
+      );
+    }
+    return buffer;
+  } catch (error) {
+    if (error instanceof PointCloudLoadError) throw error;
+    if (signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        url.href,
+        "Point-cloud loading was cancelled.",
+        { cause: error },
+      );
+    }
+    throw new PointCloudLoadError(
+      "points",
+      url.href,
+      `Failed to read COPC byte range ${start}-${end - 1}.`,
+      { cause: error },
+    );
+  }
+}
+
 function readBounds(metadata: CloudMetadata): {
   min: THREE.Vector3;
   max: THREE.Vector3;
@@ -277,6 +388,289 @@ function readBounds(metadata: CloudMetadata): {
     min: new THREE.Vector3(bounds.lx, bounds.ly, bounds.lz),
     max: new THREE.Vector3(bounds.ux, bounds.uy, bounds.uz),
   };
+}
+
+function validateEptMetadata(value: unknown, source: string): EptMetadata {
+  if (!isRecord(value)) {
+    throw new PointCloudLoadError(
+      "metadata",
+      source,
+      "EPT metadata must be a JSON object.",
+    );
+  }
+  if (
+    value.dataType !== "binary" &&
+    value.dataType !== "laszip" &&
+    value.dataType !== "zstandard"
+  ) {
+    throw new PointCloudLoadError(
+      "unsupported-format",
+      source,
+      `EPT data type is not supported: ${String(value.dataType)}.`,
+    );
+  }
+  if (value.hierarchyType !== "json") {
+    throw new PointCloudLoadError(
+      "unsupported-format",
+      source,
+      `EPT hierarchy type is not supported: ${String(value.hierarchyType)}.`,
+    );
+  }
+  if (
+    !Array.isArray(value.bounds) ||
+    value.bounds.length !== 6 ||
+    !value.bounds.every(
+      (coordinate) =>
+        typeof coordinate === "number" && Number.isFinite(coordinate),
+    ) ||
+    !Array.isArray(value.schema)
+  ) {
+    throw new PointCloudLoadError(
+      "metadata",
+      source,
+      "EPT metadata has invalid bounds or schema.",
+    );
+  }
+  const schema = value.schema as unknown[];
+  if (
+    schema.some(
+      (dimension) =>
+        !isRecord(dimension) ||
+        typeof dimension.name !== "string" ||
+        !["signed", "unsigned", "float"].includes(String(dimension.type)) ||
+        !Number.isInteger(dimension.size) ||
+        Number(dimension.size) < 1 ||
+        (dimension.scale !== undefined &&
+          (typeof dimension.scale !== "number" ||
+            !Number.isFinite(dimension.scale))) ||
+        (dimension.offset !== undefined &&
+          (typeof dimension.offset !== "number" ||
+            !Number.isFinite(dimension.offset))),
+    )
+  ) {
+    throw new PointCloudLoadError(
+      "metadata",
+      source,
+      "EPT metadata contains an invalid schema dimension.",
+    );
+  }
+  const bounds = value.bounds as number[];
+  if (bounds[0] > bounds[3] || bounds[1] > bounds[4] || bounds[2] > bounds[5]) {
+    throw new PointCloudLoadError(
+      "metadata",
+      source,
+      "EPT metadata contains invalid bounds.",
+    );
+  }
+  return value as unknown as EptMetadata;
+}
+
+async function fetchJson(url: URL, signal: AbortSignal): Promise<unknown> {
+  const response = await fetchResponse(url, "metadata", signal);
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new PointCloudLoadError(
+      "metadata",
+      url.href,
+      "Point-cloud metadata is not valid JSON.",
+      { cause: error },
+    );
+  }
+}
+
+function createDecodedGeometry(decoded: DecodedRoot): THREE.BufferGeometry {
+  if (
+    !Number.isInteger(decoded.pointCount) ||
+    decoded.pointCount <= 0 ||
+    decoded.positions.byteLength !==
+      decoded.pointCount * 3 * Float32Array.BYTES_PER_ELEMENT
+  ) {
+    throw new Error(
+      "Decoder returned an invalid point count or position buffer.",
+    );
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(new Float32Array(decoded.positions), 3),
+  );
+  if (decoded.colors) {
+    geometry.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Uint8Array(decoded.colors), 4, true),
+    );
+  }
+  if (decoded.intensity) {
+    geometry.setAttribute(
+      "intensity",
+      new THREE.BufferAttribute(new Float32Array(decoded.intensity), 1),
+    );
+  }
+  if (decoded.classification) {
+    geometry.setAttribute(
+      "classification",
+      new THREE.BufferAttribute(new Uint8Array(decoded.classification), 1),
+    );
+  }
+  return geometry;
+}
+
+async function decodeInWorker(
+  workerUrl: URL,
+  message: Record<string, unknown>,
+  transfer: Transferable[],
+  signal: AbortSignal,
+  source: string,
+  stage: "points" | "decoder",
+  rangeUrl?: URL,
+): Promise<DecodedRoot> {
+  checkCancelled(signal, source);
+  return await new Promise((resolve, reject) => {
+    const worker = new Worker(workerUrl, { type: "classic" });
+    let settled = false;
+    const cleanup = (): void => {
+      signal.removeEventListener("abort", onAbort);
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+      worker.removeEventListener("messageerror", onMessageError);
+      worker.terminate();
+    };
+    const fail = (error: PointCloudLoadError): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onAbort = (): void => {
+      fail(
+        new PointCloudLoadError(
+          "cancelled",
+          source,
+          "Point-cloud loading was cancelled.",
+          { cause: signal.reason },
+        ),
+      );
+    };
+    const onMessage = (event: MessageEvent<unknown>): void => {
+      if (isRecord(event.data) && event.data.type === "range-request") {
+        const requestId = event.data.id;
+        const start = event.data.start;
+        const end = event.data.end;
+        if (
+          !rangeUrl ||
+          !Number.isSafeInteger(requestId) ||
+          !Number.isSafeInteger(start) ||
+          !Number.isSafeInteger(end)
+        ) {
+          fail(
+            new PointCloudLoadError(
+              "points",
+              source,
+              "Point-cloud decoder made an invalid range request.",
+            ),
+          );
+          return;
+        }
+        void fetchRange(rangeUrl, Number(start), Number(end), signal)
+          .then((buffer) => {
+            if (settled) return;
+            worker.postMessage(
+              { type: "range-response", id: requestId, buffer },
+              [buffer],
+            );
+          })
+          .catch((error: unknown) => {
+            if (error instanceof PointCloudLoadError) {
+              fail(error);
+            } else {
+              fail(
+                new PointCloudLoadError(
+                  "points",
+                  source,
+                  "Failed to fetch COPC point data.",
+                  { cause: error },
+                ),
+              );
+            }
+          });
+        return;
+      }
+      if (!isRecord(event.data) || typeof event.data.ok !== "boolean") {
+        fail(
+          new PointCloudLoadError(
+            stage,
+            source,
+            "Point-cloud decoder returned an invalid response.",
+          ),
+        );
+        return;
+      }
+      if (!event.data.ok) {
+        fail(
+          new PointCloudLoadError(
+            stage,
+            source,
+            `Failed to decode point data: ${String(event.data.error)}`,
+          ),
+        );
+        return;
+      }
+      if (!isRecord(event.data.result)) {
+        fail(
+          new PointCloudLoadError(
+            stage,
+            source,
+            "Point-cloud decoder returned invalid point data.",
+          ),
+        );
+        return;
+      }
+      settled = true;
+      cleanup();
+      resolve(event.data.result as unknown as DecodedRoot);
+    };
+    const onError = (event: ErrorEvent): void => {
+      fail(
+        new PointCloudLoadError(
+          "decoder",
+          source,
+          `Point-cloud decoder worker failed: ${event.message}`,
+          { cause: event.error },
+        ),
+      );
+    };
+    const onMessageError = (): void => {
+      fail(
+        new PointCloudLoadError(
+          "decoder",
+          source,
+          "Point-cloud decoder worker returned an unreadable response.",
+        ),
+      );
+    };
+
+    signal.addEventListener("abort", onAbort, { once: true });
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
+    worker.addEventListener("messageerror", onMessageError);
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      try {
+        worker.postMessage(message, transfer);
+      } catch (error) {
+        fail(
+          new PointCloudLoadError(
+            "decoder",
+            source,
+            "Failed to start point-cloud decoder worker.",
+            { cause: error },
+          ),
+        );
+      }
+    }
+  });
 }
 
 function validateHierarchy(buffer: ArrayBuffer, source: string): number {
@@ -678,7 +1072,7 @@ class LoadedPointCloud extends THREE.Points {
   }
 }
 
-export async function loadPointCloud(
+async function loadPocPointCloud(
   source: string | URL,
   options: PointCloudLoadOptions = {},
 ): Promise<LoadedPointCloud> {
@@ -850,4 +1244,318 @@ export async function loadPointCloud(
       material?.dispose();
     }
   }
+}
+
+async function loadEptPointCloud(
+  metadataUrl: URL,
+  options: PointCloudLoadOptions,
+): Promise<LoadedPointCloud> {
+  if (options.signal?.aborted) {
+    throw new PointCloudLoadError(
+      "cancelled",
+      metadataUrl.href,
+      "Point-cloud loading was cancelled.",
+      { cause: options.signal.reason },
+    );
+  }
+  const controller = new AbortController();
+  const forwardAbort = (): void => controller.abort(options.signal?.reason);
+  options.signal?.addEventListener("abort", forwardAbort, { once: true });
+  let stage: PointCloudLoadErrorStage = "metadata";
+  let asset = metadataUrl;
+  let geometry: THREE.BufferGeometry | undefined;
+  let material: THREE.PointsMaterial | undefined;
+  let succeeded = false;
+
+  try {
+    const rawMetadata = await fetchJson(metadataUrl, controller.signal);
+    const metadata = validateEptMetadata(rawMetadata, metadataUrl.href);
+    const origin = metadata.bounds.slice(0, 3);
+    const extents = [
+      metadata.bounds[3] - origin[0],
+      metadata.bounds[4] - origin[1],
+      metadata.bounds[5] - origin[2],
+    ];
+    const hierarchyUrl = assetUrl(
+      "hierarchy",
+      new URL("ept-hierarchy/0-0-0-0.json", metadataUrl),
+      options,
+    );
+    stage = "hierarchy";
+    asset = hierarchyUrl;
+    const hierarchyResponse = await fetchResponse(
+      hierarchyUrl,
+      "hierarchy",
+      controller.signal,
+    );
+    let hierarchy: unknown;
+    try {
+      hierarchy = await hierarchyResponse.json();
+    } catch (error) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        hierarchyUrl.href,
+        "EPT root hierarchy is not valid JSON.",
+        { cause: error },
+      );
+    }
+    if (
+      !isRecord(hierarchy) ||
+      !Number.isInteger(hierarchy["0-0-0-0"]) ||
+      Number(hierarchy["0-0-0-0"]) <= 0
+    ) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        hierarchyUrl.href,
+        "EPT root hierarchy does not declare a valid point count.",
+      );
+    }
+    const declaredRootPointCount = Number(hierarchy["0-0-0-0"]);
+    const extension =
+      metadata.dataType === "binary"
+        ? ".bin"
+        : metadata.dataType === "zstandard"
+          ? ".zst"
+          : ".laz";
+    const pointsUrl = assetUrl(
+      "points",
+      new URL(`ept-data/0-0-0-0${extension}`, metadataUrl),
+      options,
+    );
+    stage = "points";
+    asset = pointsUrl;
+    const pointBuffer = await fetchArrayBuffer(
+      pointsUrl,
+      "points",
+      controller.signal,
+    );
+    let decoded: DecodedRoot;
+    if (metadata.dataType === "laszip") {
+      stage = "decoder";
+      const workerUrl = assetUrl(
+        "decoder",
+        new URL(
+          /* @vite-ignore */ "./workers/CopcDecoderWorker.js",
+          import.meta.url,
+        ),
+        options,
+      );
+      const wasmUrl = assetUrl(
+        "decoder",
+        new URL("laz-perf.wasm", workerUrl),
+        options,
+      );
+      decoded = await decodeInWorker(
+        workerUrl,
+        {
+          format: "ept",
+          buffer: pointBuffer,
+          mins: origin,
+          extents,
+          wasmUrl: wasmUrl.href,
+        },
+        [pointBuffer],
+        controller.signal,
+        pointsUrl.href,
+        "decoder",
+      );
+    } else {
+      const workerUrl = assetUrl(
+        "decoder",
+        metadata.dataType === "binary"
+          ? new URL(
+              /* @vite-ignore */ "./workers/EPTDecoderWorker.js",
+              import.meta.url,
+            )
+          : new URL(
+              /* @vite-ignore */ "./workers/EPTZstandardDecoderWorker.js",
+              import.meta.url,
+            ),
+        options,
+      );
+      decoded = await decodeInWorker(
+        workerUrl,
+        {
+          buffer: pointBuffer,
+          schema: metadata.schema,
+          mins: origin,
+          zstandard: metadata.dataType === "zstandard",
+        },
+        [pointBuffer],
+        controller.signal,
+        pointsUrl.href,
+        metadata.dataType === "binary" ? "points" : "decoder",
+      );
+    }
+    if (decoded.pointCount !== declaredRootPointCount) {
+      throw new PointCloudLoadError(
+        "hierarchy",
+        hierarchyUrl.href,
+        `EPT root hierarchy declares ${declaredRootPointCount} points but node data contains ${decoded.pointCount}.`,
+      );
+    }
+    geometry = createDecodedGeometry(decoded);
+    const localBounds = new THREE.Box3(
+      new THREE.Vector3(),
+      new THREE.Vector3(...extents),
+    );
+    geometry.boundingBox = localBounds;
+    geometry.boundingSphere = localBounds.getBoundingSphere(new THREE.Sphere());
+    material = new THREE.PointsMaterial({
+      size: 1,
+      vertexColors: geometry.hasAttribute("color"),
+    });
+    const pointCloud = new LoadedPointCloud(
+      geometry,
+      material,
+      decoded.pointCount,
+      new THREE.Vector3(...origin),
+      controller,
+    );
+    succeeded = true;
+    return pointCloud;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        asset.href,
+        "Point-cloud loading was cancelled.",
+        { cause: error },
+      );
+    }
+    if (error instanceof PointCloudLoadError) throw error;
+    throw new PointCloudLoadError(
+      stage,
+      asset.href,
+      `Failed to load EPT point cloud during ${stage}: ${asset.href}`,
+      { cause: error },
+    );
+  } finally {
+    options.signal?.removeEventListener("abort", forwardAbort);
+    if (!succeeded) {
+      geometry?.dispose();
+      material?.dispose();
+    }
+  }
+}
+
+async function loadCopcPointCloud(
+  sourceUrl: URL,
+  options: PointCloudLoadOptions,
+): Promise<LoadedPointCloud> {
+  if (options.signal?.aborted) {
+    throw new PointCloudLoadError(
+      "cancelled",
+      sourceUrl.href,
+      "Point-cloud loading was cancelled.",
+      { cause: options.signal.reason },
+    );
+  }
+  const controller = new AbortController();
+  const forwardAbort = (): void => controller.abort(options.signal?.reason);
+  options.signal?.addEventListener("abort", forwardAbort, { once: true });
+  let stage: PointCloudLoadErrorStage = "points";
+  let asset = sourceUrl;
+  let geometry: THREE.BufferGeometry | undefined;
+  let material: THREE.PointsMaterial | undefined;
+  let succeeded = false;
+
+  try {
+    asset = assetUrl("points", sourceUrl, options);
+    stage = "decoder";
+    const workerUrl = assetUrl(
+      "decoder",
+      new URL(
+        /* @vite-ignore */ "./workers/CopcDecoderWorker.js",
+        import.meta.url,
+      ),
+      options,
+    );
+    const wasmUrl = assetUrl(
+      "decoder",
+      new URL("laz-perf.wasm", workerUrl),
+      options,
+    );
+    const decoded = await decodeInWorker(
+      workerUrl,
+      { format: "copc", wasmUrl: wasmUrl.href },
+      [],
+      controller.signal,
+      asset.href,
+      "decoder",
+      asset,
+    );
+    if (
+      !decoded.origin ||
+      !decoded.extents ||
+      decoded.origin.length !== 3 ||
+      decoded.extents.length !== 3 ||
+      ![...decoded.origin, ...decoded.extents].every(Number.isFinite) ||
+      decoded.extents.some((extent) => extent <= 0)
+    ) {
+      throw new PointCloudLoadError(
+        "metadata",
+        asset.href,
+        "COPC decoder returned invalid root bounds.",
+      );
+    }
+    geometry = createDecodedGeometry(decoded);
+    const localBounds = new THREE.Box3(
+      new THREE.Vector3(),
+      new THREE.Vector3(...decoded.extents),
+    );
+    geometry.boundingBox = localBounds;
+    geometry.boundingSphere = localBounds.getBoundingSphere(new THREE.Sphere());
+    material = new THREE.PointsMaterial({
+      size: 1,
+      vertexColors: geometry.hasAttribute("color"),
+    });
+    const pointCloud = new LoadedPointCloud(
+      geometry,
+      material,
+      decoded.pointCount,
+      new THREE.Vector3(...decoded.origin),
+      controller,
+    );
+    succeeded = true;
+    return pointCloud;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new PointCloudLoadError(
+        "cancelled",
+        asset.href,
+        "Point-cloud loading was cancelled.",
+        { cause: error },
+      );
+    }
+    if (error instanceof PointCloudLoadError) throw error;
+    throw new PointCloudLoadError(
+      stage,
+      asset.href,
+      `Failed to load COPC point cloud during ${stage}: ${asset.href}`,
+      { cause: error },
+    );
+  } finally {
+    options.signal?.removeEventListener("abort", forwardAbort);
+    if (!succeeded) {
+      geometry?.dispose();
+      material?.dispose();
+    }
+  }
+}
+
+export async function loadPointCloud(
+  source: string | URL,
+  options: PointCloudLoadOptions = {},
+): Promise<LoadedPointCloud> {
+  const url = source instanceof URL ? source : new URL(source, location.href);
+  const path = url.pathname.toLowerCase();
+  if (path.endsWith("cloud.js")) return loadPocPointCloud(url, options);
+  if (path.endsWith("ept.json")) return loadEptPointCloud(url, options);
+  if (path.endsWith(".copc.laz")) return loadCopcPointCloud(url, options);
+  throw new PointCloudLoadError(
+    "unsupported-format",
+    url.href,
+    "Supported formats are POC cloud.js, EPT ept.json and COPC .copc.laz.",
+  );
 }
