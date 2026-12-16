@@ -40,7 +40,8 @@ supported rendering runtime. Publishing requires separate approval.
   typed POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard, and COPC root-node
   loaders with Three.js integration, cancellation and disposal; see tasks
   [007](tasks/007-poclifecycle.md) and [008](tasks/008-ept-copc-lifecycle.md).
-  Progressive child-node loading and resource sessions remain separate tasks.
+  Progressive child-node loading remains separate tasks; resource sessions are
+  implemented in task 009.
   The package pins the only tested Three.js peer version, `0.187.0`.
 - A local Vite browser demo is available in `packages/library`; see
   [task 005](tasks/005-browser-demo.md). It imports the scaffold and renders
@@ -74,6 +75,6 @@ Both EPT binary and Zstandard fixtures now pass the Chromium root-decoding
 baseline. Tasks [007: typed POC loader lifecycle](tasks/007-poclifecycle.md)
 and [008: typed EPT/COPC loader lifecycle](tasks/008-ept-copc-lifecycle.md)
 are complete. Task [009: resource session and viewer boundary](tasks/009-resource-session.md)
-is now ready. Progressive POC and EPT/COPC nodes are tracked separately in
+is complete. Progressive POC and EPT/COPC nodes are tracked separately in
 tasks [012](tasks/012-poc-progressive-nodes.md) and
-[013](tasks/013-ept-copc-progressive-nodes.md), both following task 009.
+[013](tasks/013-ept-copc-progressive-nodes.md), now ready after task 009.

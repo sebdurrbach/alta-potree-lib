@@ -55,8 +55,11 @@ rendering and npm publishing are outside the current scope.
 - The first implementation returns a consumer-instance `THREE.Points` object
   for POC, EPT and COPC root nodes. Three.js and `@types/three` are pinned to
   `0.187.0`, the only version validated in the packed browser consumer.
-- A session/resource owner may centralize workers, cache/LRU and in-flight
-  loading. It must not require jQuery or a viewer.
+- Optional `PointCloudSession` instances bound concurrent loads (default 4),
+  abort in-flight work, and own loaded point clouds until session or cloud
+  disposal. Decoder workers are per-load and terminated when decoding settles;
+  no shared worker pool or cache/LRU currently exists. The session must not
+  require jQuery, DOM UI or a viewer.
 - Initial format migration now covers POC binary/LAS/LAZ and EPT
   binary/LAZ/Zstandard plus COPC at the root-node level. Progressive node
   loading remains pending; Potree 2.0 and Arena4D remain unsupported.

@@ -33,6 +33,8 @@ function run(args, cwd) {
 }
 
 async function serveFixtures() {
+  let activeSessionMetadata = 0;
+  let maxSessionMetadata = 0;
   const contentTypes = {
     ".bin": "application/octet-stream",
     ".hrc": "application/octet-stream",
@@ -41,7 +43,8 @@ async function serveFixtures() {
     ".laz": "application/octet-stream",
   };
   const server = createServer(async (request, response) => {
-    const pathname = new URL(request.url, "http://localhost").pathname;
+    const requestUrl = new URL(request.url, "http://localhost");
+    const pathname = requestUrl.pathname;
     const file = path.resolve(
       repositoryRoot,
       `.${decodeURIComponent(pathname)}`,
@@ -57,9 +60,22 @@ async function serveFixtures() {
         response.writeHead(404).end();
         return;
       }
-      const delay = Number(
-        new URL(request.url, "http://localhost").searchParams.get("delay") ?? 0,
-      );
+      if (requestUrl.searchParams.has("session")) {
+        activeSessionMetadata++;
+        maxSessionMetadata = Math.max(
+          maxSessionMetadata,
+          activeSessionMetadata,
+        );
+        let tracked = true;
+        const untrack = () => {
+          if (!tracked) return;
+          tracked = false;
+          activeSessionMetadata--;
+        };
+        response.once("finish", untrack);
+        response.once("close", untrack);
+      }
+      const delay = Number(requestUrl.searchParams.get("delay") ?? 0);
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
       const range = request.headers.range?.match(/^bytes=(\d+)-(\d+)$/);
       const start = range ? Number(range[1]) : 0;
@@ -87,6 +103,7 @@ async function serveFixtures() {
       response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
     }
   });
+  server.maxSessionMetadataConcurrency = () => maxSessionMetadata;
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return server;
 }
@@ -161,7 +178,7 @@ test(
       );
       await writeFile(
         path.join(consumer, "main.js"),
-        `import { loadPointCloud, PointCloudLoadError } from "@sebdurrbach/alta-potree-lib";
+        `import { loadPointCloud, PointCloudLoadError, PointCloudSession } from "@sebdurrbach/alta-potree-lib";
 import lazWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/LASLAZWorker.js?url";
         import eptWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTDecoderWorker.js?url";
         import eptZstandardWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTZstandardDecoderWorker.js?url";
@@ -330,6 +347,54 @@ try {
       if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
       results.eptWorkerCancellation = error.stage;
     }
+
+    const session = new PointCloudSession({ maxConcurrentLoads: 1 });
+    const sessionClouds = await Promise.all([
+      session.loadPointCloud(new URL(
+        "/pointclouds/lion_takanawa/cloud.js?delay=100&session=1",
+        origin
+      )),
+      session.loadPointCloud(new URL(
+        "/pointclouds/lion_takanawa_las/cloud.js?delay=100&session=1",
+        origin
+      ))
+    ]);
+    let sessionGeometryDisposals = 0;
+    let sessionMaterialDisposals = 0;
+    for (const cloud of sessionClouds) {
+      cloud.geometry.addEventListener("dispose", () => sessionGeometryDisposals++);
+      cloud.material.addEventListener("dispose", () => sessionMaterialDisposals++);
+    }
+    session.dispose();
+    session.dispose();
+    results.sessionDisposal = {
+      count: sessionClouds.length,
+      geometryDisposals: sessionGeometryDisposals,
+      materialDisposals: sessionMaterialDisposals
+    };
+
+    const closingSession = new PointCloudSession({ maxConcurrentLoads: 1 });
+    const slowSessionUrl = new URL(
+      "/pointclouds/lion_takanawa/cloud.js?delay=500",
+      origin
+    );
+    const closingLoad = closingSession.loadPointCloud(slowSessionUrl);
+    setTimeout(() => closingSession.dispose(), 50);
+    try {
+      await closingLoad;
+      throw new Error("session disposal unexpectedly resolved an active load");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) || error.stage !== "cancelled") throw error;
+      results.sessionCancellation = error.stage;
+    }
+
+    try {
+      new PointCloudSession({ maxConcurrentLoads: 0 });
+      throw new Error("invalid session concurrency unexpectedly accepted");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      results.invalidSessionLimit = true;
+    }
     results.resolvedAssets = [...resolvedAssets].sort();
 } catch (error) {
   const causes = [];
@@ -415,6 +480,14 @@ document.body.textContent = JSON.stringify(results);
       assert.equal(result.hierarchyCancellation, "cancelled");
       assert.equal(result.workerCancellation, "cancelled");
       assert.equal(result.eptWorkerCancellation, "cancelled");
+      assert.deepEqual(result.sessionDisposal, {
+        count: 2,
+        geometryDisposals: 2,
+        materialDisposals: 2,
+      });
+      assert.equal(result.sessionCancellation, "cancelled");
+      assert.equal(result.invalidSessionLimit, true);
+      assert.equal(fixtureServer.maxSessionMetadataConcurrency(), 1);
       assert(
         rangeRequests.length > 0,
         "COPC loader did not request byte ranges",
@@ -441,6 +514,7 @@ document.body.textContent = JSON.stringify(results);
       );
       assert.match(declaration, /loadPointCloud/);
       assert.match(declaration, /PointCloudLoadError/);
+      assert.match(declaration, /PointCloudSession/);
       assert.deepEqual(errors, [], errors.join("\n"));
     } finally {
       if (browser) await browser.close();

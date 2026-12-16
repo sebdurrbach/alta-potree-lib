@@ -1046,6 +1046,7 @@ class LoadedPointCloud extends THREE.Points {
   #controller: AbortController;
   #ownedGeometry: THREE.BufferGeometry;
   #ownedMaterial: THREE.PointsMaterial;
+  #onDispose?: (pointCloud: LoadedPointCloud) => void;
   #disposed = false;
 
   constructor(
@@ -1054,6 +1055,7 @@ class LoadedPointCloud extends THREE.Points {
     pointCount: number,
     offset: THREE.Vector3,
     controller: AbortController,
+    onDispose?: (pointCloud: LoadedPointCloud) => void,
   ) {
     super(geometry, material);
     this.pointCount = pointCount;
@@ -1061,6 +1063,7 @@ class LoadedPointCloud extends THREE.Points {
     this.#controller = controller;
     this.#ownedGeometry = geometry;
     this.#ownedMaterial = material;
+    this.#onDispose = onDispose;
   }
 
   dispose(): void {
@@ -1069,12 +1072,157 @@ class LoadedPointCloud extends THREE.Points {
     this.#controller.abort();
     this.#ownedGeometry.dispose();
     this.#ownedMaterial.dispose();
+    this.#onDispose?.(this);
+    this.#onDispose = undefined;
+  }
+}
+
+export interface PointCloudSessionOptions {
+  maxConcurrentLoads?: number;
+}
+
+interface QueuedLoad {
+  signal: AbortSignal;
+  source: string;
+  resolve: (release: () => void) => void;
+  reject: (error: PointCloudLoadError) => void;
+  onAbort: () => void;
+}
+
+function cancelledSessionLoad(
+  source: string,
+  reason?: unknown,
+): PointCloudLoadError {
+  return new PointCloudLoadError(
+    "cancelled",
+    source,
+    "Point-cloud loading was cancelled.",
+    reason === undefined ? undefined : { cause: reason },
+  );
+}
+
+export class PointCloudSession {
+  readonly #maxConcurrentLoads: number;
+  readonly #controllers = new Set<AbortController>();
+  readonly #pointClouds = new Set<LoadedPointCloud>();
+  readonly #queue: QueuedLoad[] = [];
+  #activeLoads = 0;
+  #disposed = false;
+
+  constructor(options: PointCloudSessionOptions = {}) {
+    const maxConcurrentLoads = options.maxConcurrentLoads ?? 4;
+    if (!Number.isSafeInteger(maxConcurrentLoads) || maxConcurrentLoads < 1) {
+      throw new RangeError(
+        "maxConcurrentLoads must be a positive safe integer.",
+      );
+    }
+    this.#maxConcurrentLoads = maxConcurrentLoads;
+  }
+
+  async loadPointCloud(
+    source: string | URL,
+    options: PointCloudLoadOptions = {},
+  ): Promise<LoadedPointCloud> {
+    const sourceLabel = source instanceof URL ? source.href : source;
+    if (this.#disposed) throw cancelledSessionLoad(sourceLabel);
+
+    const controller = new AbortController();
+    const forwardAbort = (): void => controller.abort(options.signal?.reason);
+    if (options.signal?.aborted) {
+      forwardAbort();
+    } else {
+      options.signal?.addEventListener("abort", forwardAbort, { once: true });
+    }
+    this.#controllers.add(controller);
+
+    let release: (() => void) | undefined;
+    try {
+      release = await this.#acquire(controller.signal, sourceLabel);
+      const pointCloud = await loadPointCloudInternal(
+        source,
+        { ...options, signal: controller.signal },
+        (cloud) => {
+          this.#pointClouds.delete(cloud);
+        },
+      );
+      if (this.#disposed || controller.signal.aborted) {
+        pointCloud.dispose();
+        throw cancelledSessionLoad(sourceLabel, controller.signal.reason);
+      }
+      this.#pointClouds.add(pointCloud);
+      return pointCloud;
+    } finally {
+      release?.();
+      this.#controllers.delete(controller);
+      options.signal?.removeEventListener("abort", forwardAbort);
+    }
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const controller of this.#controllers) controller.abort();
+    this.#controllers.clear();
+    for (const pointCloud of this.#pointClouds) pointCloud.dispose();
+    this.#pointClouds.clear();
+  }
+
+  #acquire(signal: AbortSignal, source: string): Promise<() => void> {
+    if (signal.aborted) {
+      return Promise.reject(cancelledSessionLoad(source, signal.reason));
+    }
+    if (this.#activeLoads < this.#maxConcurrentLoads) {
+      this.#activeLoads++;
+      return Promise.resolve(this.#createRelease());
+    }
+
+    return new Promise((resolve, reject) => {
+      const queued: QueuedLoad = {
+        signal,
+        source,
+        resolve,
+        reject,
+        onAbort: () => {
+          const index = this.#queue.indexOf(queued);
+          if (index < 0) return;
+          this.#queue.splice(index, 1);
+          signal.removeEventListener("abort", queued.onAbort);
+          reject(cancelledSessionLoad(source, signal.reason));
+        },
+      };
+      this.#queue.push(queued);
+      signal.addEventListener("abort", queued.onAbort, { once: true });
+      if (signal.aborted) queued.onAbort();
+    });
+  }
+
+  #createRelease(): () => void {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      while (this.#queue.length > 0) {
+        const queued = this.#queue.shift();
+        if (!queued) break;
+        queued.signal.removeEventListener("abort", queued.onAbort);
+        if (queued.signal.aborted) {
+          queued.reject(
+            cancelledSessionLoad(queued.source, queued.signal.reason),
+          );
+          continue;
+        }
+        queued.resolve(this.#createRelease());
+        return;
+      }
+      this.#activeLoads--;
+    };
   }
 }
 
 async function loadPocPointCloud(
   source: string | URL,
   options: PointCloudLoadOptions = {},
+  onDispose?: (pointCloud: LoadedPointCloud) => void,
 ): Promise<LoadedPointCloud> {
   const metadataUrl =
     source instanceof URL ? source : new URL(source, location.href);
@@ -1218,6 +1366,7 @@ async function loadPocPointCloud(
       pointData.pointCount,
       bounds.min,
       controller,
+      onDispose,
     );
     succeeded = true;
     return pointCloud;
@@ -1249,6 +1398,7 @@ async function loadPocPointCloud(
 async function loadEptPointCloud(
   metadataUrl: URL,
   options: PointCloudLoadOptions,
+  onDispose?: (pointCloud: LoadedPointCloud) => void,
 ): Promise<LoadedPointCloud> {
   if (options.signal?.aborted) {
     throw new PointCloudLoadError(
@@ -1411,6 +1561,7 @@ async function loadEptPointCloud(
       decoded.pointCount,
       new THREE.Vector3(...origin),
       controller,
+      onDispose,
     );
     succeeded = true;
     return pointCloud;
@@ -1442,6 +1593,7 @@ async function loadEptPointCloud(
 async function loadCopcPointCloud(
   sourceUrl: URL,
   options: PointCloudLoadOptions,
+  onDispose?: (pointCloud: LoadedPointCloud) => void,
 ): Promise<LoadedPointCloud> {
   if (options.signal?.aborted) {
     throw new PointCloudLoadError(
@@ -1516,6 +1668,7 @@ async function loadCopcPointCloud(
       decoded.pointCount,
       new THREE.Vector3(...decoded.origin),
       controller,
+      onDispose,
     );
     succeeded = true;
     return pointCloud;
@@ -1544,18 +1697,29 @@ async function loadCopcPointCloud(
   }
 }
 
-export async function loadPointCloud(
+async function loadPointCloudInternal(
   source: string | URL,
   options: PointCloudLoadOptions = {},
+  onDispose?: (pointCloud: LoadedPointCloud) => void,
 ): Promise<LoadedPointCloud> {
   const url = source instanceof URL ? source : new URL(source, location.href);
   const path = url.pathname.toLowerCase();
-  if (path.endsWith("cloud.js")) return loadPocPointCloud(url, options);
-  if (path.endsWith("ept.json")) return loadEptPointCloud(url, options);
-  if (path.endsWith(".copc.laz")) return loadCopcPointCloud(url, options);
+  if (path.endsWith("cloud.js"))
+    return loadPocPointCloud(url, options, onDispose);
+  if (path.endsWith("ept.json"))
+    return loadEptPointCloud(url, options, onDispose);
+  if (path.endsWith(".copc.laz"))
+    return loadCopcPointCloud(url, options, onDispose);
   throw new PointCloudLoadError(
     "unsupported-format",
     url.href,
     "Supported formats are POC cloud.js, EPT ept.json and COPC .copc.laz.",
   );
+}
+
+export async function loadPointCloud(
+  source: string | URL,
+  options: PointCloudLoadOptions = {},
+): Promise<LoadedPointCloud> {
+  return loadPointCloudInternal(source, options);
 }

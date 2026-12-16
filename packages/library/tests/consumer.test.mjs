@@ -108,7 +108,7 @@ test(
       );
       await writeFile(
         path.join(consumer, "consumer.ts"),
-        'import * as library from "@sebdurrbach/alta-potree-lib"; void library;\n',
+        'import { loadPointCloud, PointCloudSession } from "@sebdurrbach/alta-potree-lib"; void [loadPointCloud, PointCloudSession];\n',
       );
       run(
         process.execPath,

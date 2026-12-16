@@ -76,10 +76,11 @@ request resources and must be idempotent.
 ### Session and rendering
 
 Loading and scene/rendering state should be split behind small interfaces.
-An optional `PointCloudSession` or equivalent may own global cache/worker
-resources and expose `update(camera)` or the equivalent for visibility,
-loading and disposal. A loader may be used without the session, but the
-session contract must make resource ownership explicit.
+The optional `PointCloudSession` bounds concurrent loads, aborts its in-flight
+work and owns its returned point clouds until individual or session disposal.
+A loader remains usable without the session. Decoder workers are isolated to
+one decode and terminated when it settles; the current implementation has no
+shared worker pool or cache/LRU. Applications own scene/rendering state.
 
 The core must not depend on an application `Viewer`, DOM element, jQuery,
 `window.Potree`, `document.currentScript`, or the inherited sidebar and
@@ -174,8 +175,9 @@ boundless behavior, compatibility or performance requires it.
    objects and has explicit asset, cancellation and disposal contracts.
 2. **Complete:** Extract EPT and COPC behind the same contracts, including
    task 006's binary and Zstandard browser baselines.
-3. Introduce an explicit session/resource owner for worker pools, cache/LRU,
-   loading limits and GPU disposal; remove global state from migrated paths.
+3. **Complete:** Introduce an explicit session/resource owner with bounded
+   loading and GPU disposal; migrated core paths use no global viewer, worker
+   pool or cache state.
 4. Move or adapt only application-facing viewer behavior in a separate
    optional adapter. Do not depend on it from core examples or tests.
 5. Publish declarations and packed-browser tests as each migrated format

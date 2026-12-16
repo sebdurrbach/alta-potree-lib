@@ -17,7 +17,10 @@ below; the application must allow their URLs under its worker and WASM CSP
 policies.
 
 ```ts
-import { loadPointCloud } from "@sebdurrbach/alta-potree-lib";
+import {
+  loadPointCloud,
+  PointCloudSession,
+} from "@sebdurrbach/alta-potree-lib";
 import lazWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/LASLAZWorker.js?url";
 import eptWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTDecoderWorker.js?url";
 import eptZstandardWorkerUrl from "@sebdurrbach/alta-potree-lib/workers/EPTZstandardDecoderWorker.js?url";
@@ -47,6 +50,35 @@ scene.remove(cloud);
 cloud.dispose();
 ```
 
+For applications loading multiple clouds, `PointCloudSession` provides a
+bounded loading queue and owns the loaded point clouds:
+
+```ts
+const session = new PointCloudSession({ maxConcurrentLoads: 4 });
+const cloud = await session.loadPointCloud("/pointclouds/example/ept.json", {
+  assetUrl: ({ kind, url }) => {
+    if (kind === "decoder") {
+      return decoderAssets.get(url.pathname.split("/").pop()) ?? url;
+    }
+    return url;
+  },
+});
+scene.add(cloud);
+
+// Remove session-owned objects from the application scene before disposal.
+scene.remove(cloud);
+session.dispose(); // Aborts active loads and disposes every loaded point cloud.
+```
+
+`maxConcurrentLoads` must be a positive safe integer and defaults to `4`.
+Disposing a session is idempotent and prevents new loads. Applications still
+own their scene, renderer, camera and scheduling; the session owns its in-flight
+loads and returned point clouds. Each decoded worker is created for one load
+and terminated when that decode settles or is cancelled. There is currently
+no shared worker pool or cache/LRU. Disposing an individual point cloud
+releases its geometry and material; disposing the session releases every
+point cloud it owns.
+
 `PointCloudLoadError` provides a `stage` and `source` for unsupported formats,
 metadata, hierarchy, point-data, decoder and cancellation failures. Aborting
 the supplied `AbortSignal` cancels outstanding requests and terminates active
@@ -55,8 +87,8 @@ their packaged decoder worker URLs to be resolved by the consumer's bundler;
 EPT LAZ and COPC additionally require the packaged `laz-perf.wasm` URL. COPC
 sources must support HTTP byte ranges and, for cross-origin requests, allow the
 `Range` request header and expose `Content-Range`. The loader currently
-returns only the root node; progressive child-node loading and shared resource
-sessions are separate migration tasks.
+returns only the root node; progressive child-node loading is tracked
+separately.
 
 With Node.js 24 and npm, run:
 
