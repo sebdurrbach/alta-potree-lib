@@ -1,5 +1,11 @@
 
 
+# Fork status
+
+This fork is preparing a TypeScript-first, UI-independent browser library based
+on Potree. The library scaffold in `packages/library` is experimental and does
+not yet expose point-cloud functionality. The original viewer remains below.
+
 # About
 
 * Potree is a free open-source WebGL based point cloud renderer for large point clouds. It is based on the [TU Wien Scanopy project](https://www.cg.tuwien.ac.at/research/projects/Scanopy/) and research projects [Harvest4D](https://harvest4d.org/), [GCD Doctoral College](https://gcd.tuwien.ac.at/) and [Superhumans](https://www.cg.tuwien.ac.at/research/projects/Superhumans/).
