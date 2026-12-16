@@ -11,10 +11,40 @@ memory before claiming improvements. Choose supported versions deliberately;
 consult official version-appropriate documentation. Retain all applicable
 licenses and avoid unrelated rewrites.
 
+## Porting and human decision checkpoints
+
+The project is primarily a TypeScript port of Potree's capabilities and
+behavior, adapted to the agreed UI-free library architecture. Do not assume
+that a fresh implementation or a simpler algorithm preserves upstream
+semantics. Before implementing a capability, inspect the relevant Potree code
+and applicable format specifications; identify the behavior and invariants
+that must be preserved. Record the upstream references and relevant findings
+in the task. Reuse or adapt upstream behavior where appropriate, retaining
+attribution and licenses.
+
+Before making a significant design or architectural decision, stop and
+present it to the project owner for approval. Examples include material changes to
+observable behavior, data semantics, compatibility, resource ownership or
+public API; new core algorithms or significant departures from Potree's
+approach; and changes that materially affect the agreed plan. Summarize the
+upstream approach, the proposed approach, alternatives, benefits, risks and
+evidence or uncertainties. Make a recommendation when appropriate, but wait
+for an explicit decision before implementing the affected work. Record the
+outcome in the task and, when consequential, an ADR; do not mark a decision
+as approved without confirmation.
+
+Existing explicit owner approval and accepted decisions authorize their
+documented scope, not unconsidered consequences or later deviations. Ordinary
+implementation details that preserve agreed behavior do not need individual
+approval. Share meaningful implementation differences and their rationale in
+the task handoff, even when they did not require a separate checkpoint.
+
 ## One-task loop
 
 1. Read the instructions, plan, specification and relevant ADRs; choose a
-   ready task from the index. Clarify material unresolved decisions.
+   ready task from the index. Inspect the relevant upstream behavior and format
+   requirements; obtain human approval for significant decisions as described
+   above before implementing affected work.
 2. Record the task as in progress; inspect current behavior and establish a
    focused baseline. Keep changes inside its agreed scope.
 3. Implement a small increment and focused tests, including edge cases.

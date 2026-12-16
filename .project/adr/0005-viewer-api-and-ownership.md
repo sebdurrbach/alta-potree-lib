@@ -64,12 +64,18 @@ the viewer lifecycle, future LOD and tools, and the existing lower-level API.
   viewer's programmatic resize control. The viewer removes only
   listeners/observers it registered, disconnects its observer and stops its
   own loop on disposal.
-- The viewer invokes the LOD/update policy with its camera and viewport before
-  drawing, and schedules another on-demand frame when asynchronous node work
-  changes visible data. It orchestrates but does not redefine the policy:
-  task 017 decides selection/fallback behavior, while task 016 defines and
-  enforces streaming limits. Until then, explicit `loadChildren()` remains
-  available and is not represented as budgeted automatic LOD.
+- The viewer invokes the exported `PointCloudLodController` with its camera,
+  viewport and cloud roots before drawing, and schedules another on-demand
+  frame when asynchronous node work changes visible data. The controller
+  returns selected nodes and prioritized refinement candidates; the caller
+  starts `loadChildren()` and handles its rejected promises. It uses camera
+  frustum intersection and projected bounding-sphere diameter (a heuristic,
+  not Potree's geometric error metric), a visible-point budget with mandatory
+  root fallback, and per-node material visibility so hiding a parent does not
+  hide selected descendants. It never schedules a render or node load itself.
+  Applications can continue to call `loadChildren()` without a controller;
+  task 016's session scheduler bounds those loads when a session owns the
+  clouds.
 - Viewer-initiated load promises reject with the existing structured
   `PointCloudLoadError`; caller cancellation remains observable as `cancelled`.
   Background refinement errors are observable through a typed viewer error
@@ -201,11 +207,12 @@ cloud.dispose();
 The managed viewer is intentionally opinionated about ownership; a future
 adapter for borrowed rendering resources would require a separate decision
 and explicit ownership contract. Task 016 settles session-owned expansion
-limits and queue behavior for both explicit callers and future viewer LOD.
-Camera/view shape, input bindings, error-event type, tool services and LOD
-selection remain deferred to task 017; resident-memory budgets to 018;
-capability selection to 019; and colorimetry to 024. The viewer does not
-impose sidebar or application UI.
+limits and queue behavior for both explicit callers and viewer LOD. Task 017
+settles the initial camera/frustum, screen-size, budget and fallback policy;
+resident-memory budgets remain for 018; capability selection for 019; and
+colorimetry for 024. Camera/view shape, input bindings, error-event type and
+tool services remain deferred. The viewer does not impose sidebar or
+application UI.
 
 ## Evidence
 

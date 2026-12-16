@@ -52,10 +52,51 @@ test(
           const page = await browser.newPage();
           try {
             const errors = [];
+            let activeFixtureRequests = 0;
+            let peakFixtureRequests = 0;
+            const trackedRequests = new WeakSet();
+            await page.addInitScript(() => {
+              const stats = { active: 0, peak: 0 };
+              window.__demoWorkerStats = stats;
+              const NativeWorker = window.Worker;
+              window.Worker = new Proxy(NativeWorker, {
+                construct(target, argumentsList) {
+                  const worker = Reflect.construct(target, argumentsList);
+                  stats.active++;
+                  stats.peak = Math.max(stats.peak, stats.active);
+                  const terminate = worker.terminate.bind(worker);
+                  let terminated = false;
+                  worker.terminate = () => {
+                    if (!terminated) {
+                      terminated = true;
+                      stats.active--;
+                    }
+                    terminate();
+                  };
+                  return worker;
+                },
+              });
+            });
             page.on("pageerror", (error) => errors.push(error.message));
             page.on("console", (message) => {
               if (message.type() === "error") errors.push(message.text());
             });
+            page.on("request", (request) => {
+              if (!request.url().includes("/ept-data/")) return;
+              trackedRequests.add(request);
+              activeFixtureRequests++;
+              peakFixtureRequests = Math.max(
+                peakFixtureRequests,
+                activeFixtureRequests,
+              );
+            });
+            const finishFixtureRequest = (request) => {
+              if (!trackedRequests.has(request)) return;
+              trackedRequests.delete(request);
+              activeFixtureRequests--;
+            };
+            page.on("requestfinished", finishFixtureRequest);
+            page.on("requestfailed", finishFixtureRequest);
             const response = await page.goto(
               `http://127.0.0.1:${address.port}/`,
             );
@@ -69,6 +110,12 @@ test(
             assert.match(
               await page.locator("#render-status").innerText(),
               /^Root loaded: \d+ points\.$/,
+            );
+            assert.equal(
+              await page
+                .locator("#lod-status")
+                .getAttribute("data-visible-nodes"),
+              "1",
             );
             const rootImage = await page.locator("#scene canvas").screenshot();
             const visibleRootPixels = await page.evaluate(async (base64) => {
@@ -104,11 +151,20 @@ test(
               "loaded root points should be visible",
             );
 
-            await page.locator("#expand-button").click();
-            await page.waitForFunction(() =>
-              /^Expanded root: [1-9]\d* child nodes, [1-9]\d* points\.$/.test(
-                document.querySelector("#render-status")?.textContent ?? "",
-              ),
+            assert.equal(
+              await page
+                .locator("#lod-status")
+                .getAttribute("data-visible-nodes"),
+              "1",
+            );
+            await page.locator("#zoom-button").click();
+            await page.waitForFunction(
+              () =>
+                Number(
+                  document.querySelector("#lod-status")?.dataset.visibleNodes,
+                ) > 1,
+              null,
+              { timeout: 90000 },
             );
             const expandedImage = await page
               .locator("#scene canvas")
@@ -156,12 +212,26 @@ test(
             );
             assert(
               changedPixels > 10,
-              "expansion should change rendered pixels",
+              "camera-driven refinement should change rendered pixels",
+            );
+            assert(
+              peakFixtureRequests <= 4,
+              `LOD exceeded the session request limit: ${peakFixtureRequests}`,
+            );
+            const workerStats = await page.evaluate(
+              () => window.__demoWorkerStats,
+            );
+            assert(
+              workerStats.peak <= 4,
+              `LOD exceeded the session worker limit: ${workerStats.peak}`,
             );
             assert.deepEqual(errors, []);
 
             await page.evaluate(() =>
               window.dispatchEvent(new Event("pagehide")),
+            );
+            await page.waitForFunction(
+              () => window.__demoWorkerStats.active === 0,
             );
             assert.equal(await page.locator("#scene canvas").count(), 0);
             assert.equal(

@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import * as library from "../src/index";
-import { loadPointCloud, type PointCloudNode } from "../src/index";
+import {
+  PointCloudLodController,
+  PointCloudSession,
+  type PointCloudNode,
+} from "../src/index";
 import eptDecoderWorkerUrl from "../dist/workers/CopcDecoderWorker.js?url";
 import lazPerfWasmUrl from "../dist/workers/laz-perf.wasm?url";
 import "./style.css";
@@ -13,8 +17,10 @@ function getElement(selector: string): HTMLElement {
 
 const libraryStatus = getElement("#library-status");
 const renderStatus = getElement("#render-status");
+const lodStatus = getElement("#lod-status");
 const container = getElement("#scene");
 const expandButton = getElement("#expand-button") as HTMLButtonElement;
+const zoomButton = getElement("#zoom-button") as HTMLButtonElement;
 
 libraryStatus.textContent = `Library source loaded (${Object.keys(library).length} exports).`;
 
@@ -22,6 +28,7 @@ function showError(error: unknown): void {
   renderStatus.textContent = `Scene error: ${error instanceof Error ? error.message : String(error)}`;
   renderStatus.dataset.state = "error";
   expandButton.disabled = true;
+  zoomButton.disabled = true;
   console.error(error);
 }
 
@@ -42,12 +49,24 @@ try {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.append(renderer.domElement);
   const controller = new AbortController();
+  const session = new PointCloudSession({
+    maxConcurrentLoads: 4,
+    maxConcurrentNodeLoads: 4,
+    maxQueuedNodeLoads: 64,
+  });
+  const lodController = new PointCloudLodController({
+    pointBudget: 1_000_000,
+    maxProjectedNodeSize: 128,
+  });
   const decoderAssets = new Map<string, string>([
     ["CopcDecoderWorker.js", eptDecoderWorkerUrl],
     ["laz-perf.wasm", lazPerfWasmUrl],
   ]);
+  const activeRefinements = new Set<PointCloudNode>();
+  const failedRefinements = new Set<PointCloudNode>();
   let cloud: PointCloudNode | undefined;
   let disposed = false;
+  const viewTarget = new THREE.Vector3();
 
   function resize(): void {
     const width = container.clientWidth;
@@ -79,13 +98,65 @@ try {
     }
   }
 
+  function updateLod(): void {
+    if (!cloud || disposed) return;
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (width <= 0 || height <= 0) return;
+
+    const update = lodController.update({
+      camera,
+      viewport: { width, height },
+      roots: [cloud],
+    });
+    lodStatus.textContent =
+      `Visible nodes: ${update.visibleNodes.length}; points: ${update.visiblePointCount}; ` +
+      `budget: ${update.pointBudget}${update.exceedsPointBudget ? " (root fallback over budget)" : ""}.`;
+    lodStatus.dataset.visibleNodes = String(update.visibleNodes.length);
+
+    for (const candidate of update.refinementCandidates) {
+      if (activeRefinements.size >= 4) break;
+      if (
+        activeRefinements.has(candidate) ||
+        failedRefinements.has(candidate)
+      ) {
+        continue;
+      }
+      activeRefinements.add(candidate);
+      void candidate
+        .loadChildren()
+        .then(() => {
+          if (!disposed) {
+            if (candidate === cloud) expandButton.disabled = true;
+            updateLod();
+          }
+        })
+        .catch((error: unknown) => {
+          failedRefinements.add(candidate);
+          if (!disposed) showError(error);
+        })
+        .finally(() => activeRefinements.delete(candidate));
+    }
+  }
+
+  function zoomToRefine(): void {
+    const offset = camera.position.clone().sub(viewTarget);
+    camera.position.copy(viewTarget).addScaledVector(offset, 0.1);
+    camera.lookAt(viewTarget);
+    camera.updateMatrixWorld(true);
+    updateLod();
+  }
+
   const onExpand = (): void => {
     void expandRoot();
   };
+  const onZoom = (): void => zoomToRefine();
   expandButton.addEventListener("click", onExpand);
+  zoomButton.addEventListener("click", onZoom);
   window.addEventListener("resize", resize);
   resize();
   renderer.setAnimationLoop(() => {
+    updateLod();
     renderer.render(scene, camera);
   });
 
@@ -97,13 +168,16 @@ try {
     window.removeEventListener("unhandledrejection", onRejection);
     window.removeEventListener("resize", resize);
     expandButton.removeEventListener("click", onExpand);
+    zoomButton.removeEventListener("click", onZoom);
     expandButton.disabled = true;
+    zoomButton.disabled = true;
     renderer.setAnimationLoop(null);
     if (cloud) {
       scene.remove(cloud);
-      cloud.dispose();
       cloud = undefined;
     }
+    lodController.dispose();
+    session.dispose();
     renderer.dispose();
     renderer.domElement.remove();
     renderStatus.textContent = "Scene disposed.";
@@ -117,15 +191,16 @@ try {
   });
 
   renderStatus.textContent = "Loading Takanawa EPT LAZ root...";
-  void loadPointCloud("/ept.json", {
-    signal: controller.signal,
-    assetUrl: ({ kind, url }) => {
-      if (kind === "decoder") {
-        return decoderAssets.get(url.pathname.split("/").pop() ?? "") ?? url;
-      }
-      return url;
-    },
-  })
+  void session
+    .loadPointCloud("/ept.json", {
+      signal: controller.signal,
+      assetUrl: ({ kind, url }) => {
+        if (kind === "decoder") {
+          return decoderAssets.get(url.pathname.split("/").pop() ?? "") ?? url;
+        }
+        return url;
+      },
+    })
     .then((loadedCloud) => {
       if (disposed) {
         loadedCloud.dispose();
@@ -141,14 +216,18 @@ try {
       const center = bounds
         .getCenter(new THREE.Vector3())
         .add(loadedCloud.position);
+      viewTarget.copy(center);
       const size = bounds.getSize(new THREE.Vector3());
       const maxExtent = Math.max(size.x / camera.aspect, size.y, size.z, 0.1);
       const distance =
         (maxExtent / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) *
         1.3;
-      camera.position.set(center.x, center.y, center.z + distance);
+      camera.far = Math.max(camera.far, distance * 32);
+      camera.updateProjectionMatrix();
+      camera.position.copy(center).add(new THREE.Vector3(0, 0, distance * 16));
       camera.lookAt(center);
       expandButton.disabled = !loadedCloud.hasChildren;
+      zoomButton.disabled = false;
       renderStatus.dataset.state = "ready";
       renderStatus.textContent = `Root loaded: ${loadedCloud.pointCount} points.`;
     })

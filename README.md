@@ -4,11 +4,11 @@
 
 This fork includes a [private, experimental TypeScript library](packages/library/README.md)
 that loads POC, EPT and COPC point clouds into an application-owned Three.js
-scene. It supports explicit child-node loading, but does not yet provide
-automatic level of detail or a viewer. The goal is to port most Potree
-capabilities and tools into a typed Three.js viewer library without imposing
-an application UI. That's the long-term goal, not a claim about what the
-current package supports. The original Potree viewer remains below.
+scene, explicit child-node loading and an optional camera-driven LOD policy.
+It does not yet provide a library-managed viewer. The goal is to port most
+Potree capabilities and tools into a typed Three.js viewer library without
+imposing an application UI. That's the long-term goal, not a claim about what
+the current package supports. The original Potree viewer remains below.
 
 # About
 

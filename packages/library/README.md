@@ -2,8 +2,8 @@
 
 The project aims to bring most Potree capabilities and tools to a typed
 Three.js viewer library without imposing an application UI.
-**That viewer is not implemented yet**; the current package is the lower-level
-loader described below.
+**That viewer is not implemented yet**; the current package provides the
+lower-level loader and camera-driven LOD policy described below.
 
 This private package exports a typed, browser-only loader for Potree `cloud.js`
 metadata (POC binary, LAS and LAZ), Entwine `ept.json` metadata (EPT binary,
@@ -58,10 +58,74 @@ cloud.dispose();
 Call `loadChildren()` on a POC, EPT or COPC node to asynchronously load and
 attach its direct children. EPT hierarchy pages are fetched as needed; COPC
 hierarchy and point data use HTTP byte ranges. Child nodes are also
-`THREE.Points` objects and can be expanded the same way. Loading is explicit:
-the library does not choose a level of detail or schedule rendering. The
-returned promise resolves after the new nodes have been attached, so the
-application can request a render or update its own visibility policy then.
+`THREE.Points` objects and can be expanded the same way. Loading remains
+explicit unless the application uses the camera-driven policy below. The
+returned promise resolves after new nodes have been attached.
+
+## Camera-driven level of detail
+
+`PointCloudLodController` evaluates loaded nodes against the camera frustum and
+returns the visible frontier plus prioritized `refinementCandidates`. The
+application still owns its render loop and starts each candidate's
+`loadChildren()` operation, so load errors remain ordinary rejected promises.
+Call `update()` after camera or viewport changes and after a child load
+completes. This works with an application-owned render loop and can be called
+by the future managed viewer before drawing.
+
+The default `maxProjectedNodeSize` is 128 pixels and uses projected
+bounding-sphere diameter as a conservative refinement heuristic, not Potree's
+geometric error metric. Refinement candidates are ordered by projected size,
+then node name. The default `pointBudget` is 1,000,000 visible points across
+the supplied roots. Roots in the view remain visible as fallback even when
+they exceed the budget; loaded children replace a parent only when the visible
+child set fits. `exceedsPointBudget` identifies the mandatory-root overage.
+Visibility is controlled through each node's material, not
+`Object3D.visible`, so hiding parent points does not hide selected descendants.
+The controller owns those material visibility values while active and restores
+their original values on `dispose()`.
+
+```ts
+import {
+  PointCloudLodController,
+  type PointCloudNode,
+} from "@sebdurrbach/alta-potree-lib";
+
+const lod = new PointCloudLodController({
+  pointBudget: 1_000_000,
+  maxProjectedNodeSize: 128,
+});
+const inFlight = new Set<PointCloudNode>();
+const failed = new Set<PointCloudNode>();
+
+function updateAndRender(width: number, height: number): void {
+  const update = lod.update({
+    camera,
+    viewport: { width, height },
+    roots: [cloud],
+  });
+  for (const node of update.refinementCandidates) {
+    if (inFlight.has(node) || failed.has(node)) continue;
+    inFlight.add(node);
+    void node
+      .loadChildren()
+      .then(() => requestRender())
+      .catch((error: unknown) => {
+        failed.add(node);
+        reportRefinementFailure(error);
+      })
+      .finally(() => inFlight.delete(node));
+  }
+  renderer.render(scene, camera);
+}
+
+// On teardown, restore each loader-owned material's original visibility.
+lod.dispose();
+```
+
+`PointCloudSession` is recommended when automatic refinement can touch multiple
+clouds because its active and queued node-load limits apply to these
+`loadChildren()` calls. Manual expansion without a LOD controller remains
+unchanged.
 
 Standalone `loadPointCloud()` does not share an expansion queue. Each
 `loadChildren()` call may request up to eight direct children concurrently, so
@@ -153,9 +217,13 @@ chromium`) or an existing Chrome/Chromium executable supplied through the
 artifacts, including a representative worker, upstream shader and WASM asset.
 The loader tests cover local POC binary, LAS and LAZ, EPT binary/LAZ/Zstandard,
 and COPC fixtures in a packed browser consumer, including session queue
-saturation and cancellation. The streaming workload measures session-owned
-EPT LAZ and range-backed COPC expansion and enforces the four-operation active
-limit against the task 015 baseline. The separate asset-spike test uses Vite's inline worker mode;
+saturation and cancellation. Deterministic LOD tests cover camera movement,
+frustum selection, budget prioritization, parent fallback and failed or
+delayed child loads. The real-cloud demo test checks camera-driven visibility
+changes within the four-operation session limit. The streaming workload
+measures session-owned EPT LAZ and range-backed COPC expansion and enforces the
+four-operation active limit against the task 015 baseline. The separate
+asset-spike test uses Vite's inline worker mode;
 an application's Content Security Policy must permit blob workers. Library-
 mode WASM assets may be inlined, increasing bundle size.
 
@@ -163,10 +231,12 @@ mode WASM assets may be inlined, increasing bundle size.
 
 The demo loads the tracked Potree
 [`lion_takanawa_ept_laz`](https://github.com/potree/potree/tree/b58a590ed6f1d2d19378f381149539b57f88416f/pointclouds/lion_takanawa_ept_laz)
-fixture through `loadPointCloud`, renders it with an application-owned
-Three.js scene, and has a button to load the root's direct children. The
-fixture directory has no separate data notice; it is attributed to the Potree
-repository, whose source checkout includes the BSD-2-Clause license.
+fixture through `PointCloudSession` and renders it with an application-owned
+Three.js scene. The demo retains a button for explicit root expansion and
+includes a camera zoom action that drives the LOD policy; it reports selected
+nodes and point-budget use. The fixture directory has no separate data notice;
+it is attributed to the Potree repository, whose source checkout includes the
+BSD-2-Clause license.
 
 After `npm ci`, build the library worker assets once with `npm run build`.
 Then run `npm run dev:demo` in this directory and open the local URL printed
@@ -179,10 +249,11 @@ in the npm package. The packaged decoder worker and `laz-perf.wasm` are
 resolved with Vite `?url` imports, so the demo must allow same-origin workers
 and WASM under its Content Security Policy.
 
-The demo owns its renderer and loaded point cloud. It aborts pending requests,
-disposes the cloud and renderer, and removes its event handlers on page
-teardown or Vite hot replacement. This is a lower-level Three.js example, not
-the future library-managed viewer or the upstream viewer. The browser test
-verifies rendered pixels before and after child expansion, reports a failed
-load in the page, and checks teardown in both development and production
-preview.
+The demo owns its renderer, loading session, LOD controller and loaded point
+clouds. It aborts pending requests, restores LOD-managed material visibility,
+disposes clouds and renderer, and removes event handlers on page teardown or
+Vite hot replacement. This is a lower-level Three.js example, not the future
+library-managed viewer or the upstream viewer. The browser test verifies that
+camera movement changes the rendered selection within the session's active
+request/worker limits, reports failed loads in the page, and checks teardown
+in both development and production preview.

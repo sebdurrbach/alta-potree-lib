@@ -106,9 +106,14 @@ server-side rendering and npm publishing are outside the current scope.
 - Initial format migration covers POC binary/LAS/LAZ, EPT
   binary/LAZ/Zstandard and COPC with progressive child loading. Potree 2.0 and
   Arena4D remain unsupported.
-- Child loading is explicit, attaches nodes below their parent and leaves
-  visibility/render scheduling to the application. Calls fetch direct children
-  in parallel; EPT fetches hierarchy pages as needed and COPC uses byte-range
+- Child loading is explicit, attaches nodes below their parent, and leaves
+  render scheduling to the application. The optional
+  `PointCloudLodController` applies camera/frustum selection and material
+  visibility, then returns prioritized refinement candidates; the caller
+  starts `loadChildren()`, handles errors and updates after camera or data
+  changes. It uses projected bounding-sphere size as a heuristic and a visible
+  point budget with mandatory root fallback. Calls fetch direct children in
+  parallel; EPT fetches hierarchy pages as needed and COPC uses byte-range
   requests. The session's initial-load limit does not bound node expansion.
   Root/session disposal owns and releases loaded descendants and in-flight
   node requests.

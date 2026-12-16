@@ -1,5 +1,12 @@
 import * as THREE from "three";
 
+export {
+  PointCloudLodController,
+  type PointCloudLodOptions,
+  type PointCloudLodUpdate,
+  type PointCloudLodUpdateOptions,
+} from "./lod.js";
+
 export type PointCloudAssetKind = "hierarchy" | "points" | "decoder";
 
 export interface PointCloudAsset {

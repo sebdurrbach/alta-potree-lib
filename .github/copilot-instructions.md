@@ -6,6 +6,17 @@ the next ready task from `.project/tasks/README.md`. Do not refactor product
 features outside an authorized task. The public viewer API is not assumed to be
 the future library API.
 
+This project is primarily a port of Potree, not an independent reimplementation.
+Before implementing a capability, inspect the relevant upstream behavior and
+format requirements. For a significant design or architectural decision,
+including an intentional departure from Potree's behavior or algorithms, explain
+the upstream approach, the proposed change, alternatives, benefits and risks,
+then obtain human approval before implementation. Prior explicit approval or an
+accepted project decision covers its stated scope; do not assume approval of
+new consequences. Routine implementation choices do not require approval, but
+report meaningful differences and their rationale in the task handoff. Follow
+the decision process in `.project/development.md`.
+
 The following versioned project resources are the source of truth. Read them at
 the start of work, keep them current, and keep them out of npm packages:
 

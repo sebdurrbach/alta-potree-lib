@@ -47,10 +47,12 @@ separate approval.
 - An isolated private TypeScript library in `packages/library` now exports
   typed POC binary/LAS/LAZ, EPT binary/LAZ/Zstandard, and COPC loaders with
   progressive child-node loading, Three.js integration, cancellation and
-  disposal; see tasks [007](tasks/007-poclifecycle.md) and
-  [008](tasks/008-ept-copc-lifecycle.md). Resource sessions are implemented in
-  task 009; progressive POC and EPT/COPC child loading are implemented in tasks
-  012 and 013.
+  disposal, plus camera-driven selection through `PointCloudLodController`;
+  see tasks [007](tasks/007-poclifecycle.md),
+  [008](tasks/008-ept-copc-lifecycle.md) and
+  [017](tasks/017-camera-lod.md). Resource sessions are implemented in task
+  009; progressive POC and EPT/COPC child loading are implemented in tasks 012
+  and 013.
   The package pins the only tested Three.js peer version, `0.187.0`.
 - A local Vite browser demo is available in `packages/library`; see
   [tasks 005](tasks/005-browser-demo.md) and
@@ -74,13 +76,12 @@ separate approval.
    specified and implemented for the initial format set. The viewer decision
    is recorded in [ADR 0004](adr/0004-ui-free-viewer.md), and its API and
    resource ownership are designed in [ADR 0005](adr/0005-viewer-api-and-ownership.md).
-4. **In progress:** typed loaders, sessions and explicit node expansion
-   are implemented. Task 014 provides a real-cloud demo baseline and task 015
-   records repeatable multilevel EPT and range-backed COPC measurements. Task
-   016 bounds session-owned expansion work; next add camera-driven LOD
-   ([017](tasks/017-camera-lod.md)) and bound resident node resources
-   ([018](tasks/018-node-residency.md)). Task 019 independently inventories
-   Potree capabilities.
+4. **In progress:** typed loaders, sessions, explicit node expansion and
+   camera-driven selection are implemented. Task 014 provides a real-cloud
+   demo baseline and task 015 records repeatable multilevel EPT and range-backed
+   COPC measurements. Task 016 bounds session-owned expansion work; task 017
+   adds camera-driven LOD. Next, task 018 bounds resident node resources.
+   Task 019 independently inventories Potree capabilities.
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry
@@ -118,7 +119,7 @@ browser, bundler or Three.js matrix, a deployment CSP, or performance targets.
 - `npm --prefix packages/library test` passed all five tests (including build,
   demo, packed consumer and loader checks).
 - `npm --prefix packages/library run typecheck`, `npm --prefix packages/library
-  run lint`, and `npm --prefix packages/library run format:check` passed.
+run lint`, and `npm --prefix packages/library run format:check` passed.
 - `cd packages/library && npm pack --dry-run --json` included declarations,
   workers, WASM and notices, and excluded project guidance. Root
   `npm pack --dry-run --json` also excluded project guidance but describes

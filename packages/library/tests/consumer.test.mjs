@@ -108,7 +108,7 @@ test(
       );
       await writeFile(
         path.join(consumer, "consumer.ts"),
-        'import { loadPointCloud, PointCloudSession } from "@sebdurrbach/alta-potree-lib"; void [loadPointCloud, PointCloudSession];\n',
+        'import { PointCloudLodController, loadPointCloud, PointCloudSession, type PointCloudNode } from "@sebdurrbach/alta-potree-lib"; const lod = new PointCloudLodController(); const roots: readonly PointCloudNode[] = []; void [loadPointCloud, PointCloudSession, lod, roots];\n',
       );
       run(
         process.execPath,
