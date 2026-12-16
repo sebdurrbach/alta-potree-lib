@@ -37,6 +37,7 @@ test(
       assert(
         !names.some(
           (name) =>
+            name.startsWith("demo/") ||
             name.startsWith(".project/") ||
             name.includes("copilot-instructions"),
         ),

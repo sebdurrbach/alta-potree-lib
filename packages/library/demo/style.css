@@ -1,0 +1,30 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #e8edf5;
+  background: #101827;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+#render-status[data-state="error"] {
+  color: #ff9a9a;
+}
+
+#scene {
+  width: 100%;
+  height: min(65vh, 40rem);
+  min-height: 250px;
+  border: 1px solid #57677c;
+}
+
+#scene canvas {
+  display: block;
+}

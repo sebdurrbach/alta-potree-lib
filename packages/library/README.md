@@ -24,3 +24,16 @@ point-cloud format. The worker fixture uses Vite's inline worker mode; an
 application's Content Security Policy must permit blob workers. Library-mode
 WASM assets may be inlined, increasing bundle size. Future loaders must
 validate their own asset and deployment requirements.
+
+## Local development demo
+
+After `npm ci`, run `npm run dev:demo` in this directory and open the local
+URL printed by Vite. Changes to the demo or library source reload in the
+browser. Stop the server with Ctrl+C. For a built version, run
+`npm run build:demo`, then `npm run preview:demo`.
+
+The demo imports the library source but currently renders synthetic points
+directly with Three.js. It does **not** load point-cloud files or demonstrate
+library rendering: the library has no such functionality yet. The page reports
+rendering errors; the browser console provides details. The demo is separate
+from the published package and the upstream viewer.
