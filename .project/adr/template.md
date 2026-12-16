@@ -2,6 +2,8 @@
 
 - Status: proposed
 - Related tasks:
+- Related deviations (if any):
+- Owner approval date, reference and scope (when accepted):
 - Supersedes / superseded by:
 
 ## Context

@@ -52,6 +52,11 @@ limit and cleanup, not timing.
 
 ## Decisions and blockers
 
+The retrospective upstream comparison is recorded in
+[D-003](../deviations.md#d-003-bounded-node-queue-and-atomic-expansion).
+[ADR 0007](../adr/0007-node-load-queue.md) records the current behavior and
+alternatives for review, not as retroactive approval.
+
 `PointCloudSession` now owns expansion scheduling independently of its
 initial-load queue. `maxConcurrentNodeLoads` defaults to 4 and counts active
 node operations through hierarchy resolution/page fetch, point-data requests

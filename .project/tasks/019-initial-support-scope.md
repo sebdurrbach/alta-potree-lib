@@ -26,6 +26,8 @@ Implementing loaders, migrating viewer UI or publishing a package.
   priority, test/fixture needs, and implementation task or explicit
   owner-approved exclusion. Create suitably scoped follow-up tasks with
   dependencies and acceptance criteria; update task 025's prerequisites.
+  Include which point attributes each format actually exposes; see the EPT
+  LAZ coverage gap in [D-004](../deviations.md#d-004-ept-laz-attribute-coverage).
 - Record whether Potree 2.0 and Arena4D are initial-milestone requirements or
   later work. Neither is supported until representative, legally usable
   fixtures and typed browser behavior pass. No viewer or jQuery dependency

@@ -2,6 +2,10 @@
 
 - Status: accepted; partially superseded by [ADR 0004](0004-ui-free-viewer.md)
 - Related task: [004](../tasks/004-architecture.md)
+- Historical acceptance: [task 004](../tasks/004-architecture.md#decisions-and-blockers)
+  records acceptance of the
+  [original decision](https://github.com/sebdurrbach/alta-potree-lib/blob/58281006837cd5c106074df66001186ab6398cab/.project/adr/0003-library-api-architecture.md).
+  The original approval date was not recorded.
 - Supersedes: none
 
 ## Context
@@ -81,11 +85,17 @@ request resources and must be idempotent.
 ### Session and rendering
 
 Loading and scene/rendering state should be split behind small interfaces.
-The optional `PointCloudSession` bounds concurrent loads, aborts its in-flight
-work and owns its returned point clouds until individual or session disposal.
-A loader remains usable without the session. Decoder workers are isolated to
-one decode and terminated when it settles; the current implementation has no
-shared worker pool or cache/LRU. Applications own scene/rendering state.
+An optional `PointCloudSession` or equivalent may own global cache/worker
+resources and expose `update(camera)` or the equivalent for visibility,
+loading and disposal. A loader may be used without the session, but the
+session contract must make resource ownership explicit.
+
+**Later implementation note (not part of the accepted decision):**
+[Task 009](../tasks/009-resource-session.md) introduced a session that bounds
+concurrent cloud loads, aborts in-flight work and owns its returned clouds.
+Decoder workers terminate when a decode settles. The original decision did
+not specify worker pooling or reuse; see
+[D-007](../deviations.md#d-007-per-decode-workers-instead-of-pooling).
 
 The core must not depend on an application `Viewer`, DOM element, jQuery,
 `window.Potree`, `document.currentScript`, or the inherited sidebar and

@@ -53,6 +53,9 @@ and COPC in Chromium, and forces a data 404 and a worker error.
 
 ## Remaining risks
 
+The retrospective upstream comparison for persistent failures is recorded in
+[D-005](../deviations.md#d-005-persistent-legacy-ept-binaryzstandard-load-errors).
+
 The loader remains coupled to legacy Potree globals and the viewer lifecycle;
 typed extraction is outside this task. A failed node remains in an error state
 until explicitly reset, since retry policy is not part of the current API.

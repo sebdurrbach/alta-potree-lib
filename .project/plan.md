@@ -4,8 +4,8 @@ This file and the rest of `.project/` are versioned project guidance and task
 records intended to be recoverable from the public fork after commit and push.
 Keep local changes synchronized; uncommitted changes are not backed up. The
 task files are the source of truth for task status. See
-[specs](specs.md), [workflow](development.md), [ADRs](adr/README.md), and
-[tasks](tasks/README.md).
+[specs](specs.md), [workflow](development.md), [ADRs](adr/README.md),
+[Potree deviations](deviations.md), and [tasks](tasks/README.md).
 
 ## Context and direction
 
@@ -80,8 +80,11 @@ separate approval.
    camera-driven selection are implemented. Task 014 provides a real-cloud
    demo baseline and task 015 records repeatable multilevel EPT and range-backed
    COPC measurements. Task 016 bounds session-owned expansion work; task 017
-   adds camera-driven LOD. Next, task 018 bounds resident node resources.
-   Task 019 independently inventories Potree capabilities.
+   adds camera-driven LOD. The deviation audit found that LOD can hide
+   additive EPT samples. [Task 018](tasks/018-node-residency.md) depends on
+   [task 026](tasks/026-additive-lod.md) correcting that selection contract
+   after approval of [ADR 0006](adr/0006-additive-lod.md). Task 019 is ready
+   to inventory Potree capabilities independently.
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry
@@ -139,6 +142,23 @@ of ADR 0003. Added tasks 022–025 and updated 014, 019 and 020: viewer API
 design is the next ready task; initial package readiness and eventual
 functional parity are separate gates. Updated both READMEs to distinguish the
 future viewer from the current loader. No runtime behavior changed.
+
+## Workflow review: 2026-12-16
+
+The workflow now requires explicit prerequisites for work that depends on
+open decisions, independently grounded parity checks, and approval evidence
+limited to the accepted scope. The audit separated per-decode worker reuse
+from the accepted loader boundary in [D-007](deviations.md#d-007-per-decode-workers-instead-of-pooling).
+
+Pipeline review: 018 now depends on 026; 019 remains independently ready.
+No new implementation task was started, and no library usage or demo
+documentation changed because the review changes no runtime behavior.
+
+`git diff --check` passed. An inline `node --input-type=module` check verified
+all 26 task/index records, prerequisite consistency, absence of dependency
+cycles, readiness of 019 alone, and local project links. The original ADR 0003
+worker/session wording was checked with
+`git show 5828100:.project/adr/0003-library-api-architecture.md`.
 
 Validation: `git diff --check` passed; a Node script checked task records,
 planned dependency cycles, task 022 prerequisites and relative links. Root

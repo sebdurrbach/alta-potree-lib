@@ -112,10 +112,12 @@ server-side rendering and npm publishing are outside the current scope.
   visibility, then returns prioritized refinement candidates; the caller
   starts `loadChildren()`, handles errors and updates after camera or data
   changes. It uses projected bounding-sphere size as a heuristic and a visible
-  point budget with mandatory root fallback. Calls fetch direct children in
-  parallel; EPT fetches hierarchy pages as needed and COPC uses byte-range
-  requests. The session's initial-load limit does not bound node expansion.
-  Root/session disposal owns and releases loaded descendants and in-flight
-  node requests.
+  point budget with mandatory root fallback. The current replacement policy
+  can omit additive EPT samples; the correction in
+  [task 026](tasks/026-additive-lod.md) is a prerequisite for eviction policy
+  in [task 018](tasks/018-node-residency.md), not a current guarantee.
+  Calls fetch direct children in parallel; EPT fetches hierarchy pages as
+  needed and COPC uses byte-range requests. Root/session disposal owns and
+  releases loaded descendants and in-flight node requests.
 - Three.js is a peer dependency with no second vendored instance. Peer range
   and viewer compatibility require implementation and browser evidence.

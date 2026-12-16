@@ -2,20 +2,10 @@
 
 Versioned task files are the source of truth for task status. Copy
 [template.md](template.md), assign a stable identifier and link it here.
-Statuses: `pending`, `in progress`, `blocked`, `done`. Record prerequisites,
-validation and blockers; `done` requires all acceptance checks to pass. Keep
-the plan and relevant ADRs/specifications synchronized when scope changes.
-At the end of each task, review this pipeline and record the outcome in that
-task. Update existing tasks or add focused follow-ups when the evidence
-requires them, including prerequisites and acceptance criteria. Update this
-index and affected plan, specs or ADRs; record explicitly when no changes are
-needed. Update user-facing library API/usage documentation when the task
-changes public API, usage or observable behavior, or corrects a documentation
-gap. Otherwise, record why no library documentation update is needed.
-Follow-ups are separate tasks, not automatic extensions of the current task.
-This backlog is not a feature shortlist. Task 019 inventories upstream tools
-and capabilities and adds the missing port tasks; an early milestone or
-example does not exclude other capabilities.
+Statuses: `pending`, `in progress`, `blocked`, `done`. Follow the
+[one-task workflow](../development.md#one-task-loop) for readiness,
+validation and handoff. [Task 019](019-initial-support-scope.md) tracks the
+upstream capability inventory; this index is not the feature shortlist.
 
 | Task                                                                                           | Status  | Prerequisites                                |
 | ---------------------------------------------------------------------------------------------- | ------- | -------------------------------------------- |
@@ -36,7 +26,7 @@ example does not exclude other capabilities.
 | [015: measure streaming and rendering workloads](015-streaming-baseline.md)                    | done    | 014                                          |
 | [016: bound streaming work](016-streaming-limits.md)                                           | done    | 015                                          |
 | [017: add camera-driven level of detail](017-camera-lod.md)                                    | done    | 016, 022                                     |
-| [018: bound resident node resources](018-node-residency.md)                                    | pending | 017                                          |
+| [018: bound resident node resources](018-node-residency.md)                                    | blocked | 017, 026                                     |
 | [019: inventory Potree capabilities and plan support](019-initial-support-scope.md)            | pending | 003, 004, 013, 022                           |
 | [020: validate the package for initial consumers](020-package-readiness.md)                    | pending | 018, 019, 023, initial-scope tasks from 019  |
 | [021: define release policy](021-release-policy.md)                                            | blocked | 020, explicit approval for release planning  |
@@ -44,8 +34,7 @@ example does not exclude other capabilities.
 | [023: implement the viewer foundation](023-viewer-lifecycle.md)                                | pending | 018, 022                                     |
 | [024: add viewer colorimetry](024-viewer-colorimetry.md)                                       | pending | 019, 022, 023                                |
 | [025: validate the Potree capability goal](025-parity-validation.md)                           | pending | 019, 020, required capability tasks from 019 |
+| [026: preserve additive samples during LOD](026-additive-lod.md)                               | blocked | 017, explicit approval of ADR 0006           |
 
-Tasks **018** and **019** are ready: 018 defines resident-node budgets using
-the LOD selection from 017, and 019 independently inventories and schedules the
-remaining Potree capabilities. Do not start a follow-up as part of another
-task.
+Task **019** is ready. Task 018 depends on the corrected selection contract
+in 026, which remains blocked pending approval of ADR 0006.

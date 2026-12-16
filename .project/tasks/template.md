@@ -8,7 +8,18 @@
 
 ## Non-goals
 
+## Upstream comparison
+
+Link the relevant Potree code (including its revision) and format specs.
+Record what is preserved and link each departure to its entry in the
+[deviation register](../deviations.md) and to its ADR, if required. If no
+comparison applies, say why.
+
 ## Acceptance criteria
+
+Link critical upstream or format invariants above to their checks and
+independently derived expected results. If a direct check is impractical,
+record the evidence used and its limits.
 
 ## Validation commands and results
 

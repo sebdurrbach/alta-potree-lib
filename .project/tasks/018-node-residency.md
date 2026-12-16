@@ -1,7 +1,7 @@
 # Task 018: Bound resident node resources
 
-- Status: pending
-- Prerequisites: 017
+- Status: blocked
+- Prerequisites: 017, 026
 - Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md)
 
 ## Goal and scope
@@ -18,6 +18,8 @@ Custom rendering, persistent disk caching, or a worker pool by default.
 - Define what counts toward the resident budget, including root/fallback
   handling and permitted transient overage. Keep selected/fallback nodes
   available according to the policy while evicting unused node resources.
+  Verify that eviction preserves selected ancestors as well as descendants
+  for additive formats, using the selection contract verified in task 026.
 - A browser workload with repeated camera movement demonstrates bounded
   residency; revisiting evicted regions reloads without duplicate nodes.
   Eviction and disposal release owned geometry and materials, and in-flight
@@ -27,12 +29,14 @@ Custom rendering, persistent disk caching, or a worker pool by default.
 
 ## Validation commands and results
 
-Not run; pending.
+Not run; blocked.
 
 ## Decisions and blockers
 
-Choose eviction and reloading granularity after measuring; no LRU design is
-assumed.
+Eviction protects the selected set, so this task depends on
+[026](026-additive-lod.md) correcting the replacement policy that can omit
+valid ancestor samples. Choose eviction and reloading granularity after
+measuring; no LRU design is assumed.
 
 ## Documentation
 

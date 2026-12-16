@@ -68,14 +68,9 @@ the viewer lifecycle, future LOD and tools, and the existing lower-level API.
   viewport and cloud roots before drawing, and schedules another on-demand
   frame when asynchronous node work changes visible data. The controller
   returns selected nodes and prioritized refinement candidates; the caller
-  starts `loadChildren()` and handles its rejected promises. It uses camera
-  frustum intersection and projected bounding-sphere diameter (a heuristic,
-  not Potree's geometric error metric), a visible-point budget with mandatory
-  root fallback, and per-node material visibility so hiding a parent does not
-  hide selected descendants. It never schedules a render or node load itself.
-  Applications can continue to call `loadChildren()` without a controller;
-  task 016's session scheduler bounds those loads when a session owns the
-  clouds.
+  starts `loadChildren()` and handles its rejected promises. The controller
+  never schedules a render or node load itself. Applications can continue to
+  call `loadChildren()` without a controller.
 - Viewer-initiated load promises reject with the existing structured
   `PointCloudLoadError`; caller cancellation remains observable as `cancelled`.
   Background refinement errors are observable through a typed viewer error
@@ -204,15 +199,25 @@ cloud.dispose();
 
 ## Consequences and deferred details
 
+Acceptance of this ADR covers the viewer boundary, not the specific LOD
+algorithm or node queue policy. See proposed
+[ADR 0006](0006-additive-lod.md) and [ADR 0007](0007-node-load-queue.md)
+for the decisions identified in the deviation audit.
+
 The managed viewer is intentionally opinionated about ownership; a future
 adapter for borrowed rendering resources would require a separate decision
-and explicit ownership contract. Task 016 settles session-owned expansion
-limits and queue behavior for both explicit callers and viewer LOD. Task 017
-settles the initial camera/frustum, screen-size, budget and fallback policy;
-resident-memory budgets remain for 018; capability selection for 019; and
-colorimetry for 024. Camera/view shape, input bindings, error-event type and
-tool services remain deferred. The viewer does not impose sidebar or
-application UI.
+and explicit ownership contract. Resident-memory budgets remain for 018;
+capability selection for 019; and colorimetry for 024. Camera/view shape,
+input bindings, error-event type and tool services remain deferred. The
+viewer does not impose sidebar or application UI.
+
+**Implementation context (not part of the accepted decision):**
+[Task 016](../tasks/016-streaming-limits.md) implemented session-owned
+expansion limits and queue behavior.
+[Task 017](../tasks/017-camera-lod.md) implemented frustum selection,
+projected bounding-sphere diameter, a visible-point budget with root
+fallback, and per-node material visibility. See the deviation register for
+the differences that remain unreviewed.
 
 ## Evidence
 

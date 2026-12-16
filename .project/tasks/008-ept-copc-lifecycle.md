@@ -54,6 +54,10 @@ Viewer migration or format support without browser evidence.
 
 ## Decisions and blockers
 
+The retrospective audit found an EPT LAZ attribute coverage gap not called
+out in the original implementation notes; see
+[D-004](../deviations.md#d-004-ept-laz-attribute-coverage).
+
 The loader remains root-only; progressive EPT/COPC child-node loading is
 tracked separately. COPC servers must honor single byte-range requests and
 expose `Content-Range` for cross-origin use. The COPC and Zstandard worker

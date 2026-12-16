@@ -16,6 +16,17 @@ Start with Three.js point objects and materials.
 An application viewer, input controls, custom shaders, or resident-node
 eviction (task 018).
 
+## Upstream comparison (retrospective)
+
+The implementation retains frustum selection and screen-space prioritization,
+but differs from Potree's additive traversal, scoring and budget rules.
+[D-001](../deviations.md#d-001-replace-parent-samples-during-refinement) and
+[D-002](../deviations.md#d-002-lod-ranking-and-budget-rules) record the
+unreviewed differences and upstream references.
+[ADR 0006](../adr/0006-additive-lod.md) proposes correcting additive sample
+selection in [task 026](026-additive-lod.md). The original validation below
+is evidence for the original criteria, not for sample preservation.
+
 ## Acceptance criteria
 
 - Record the typed update contract and decisions about camera/frustum
