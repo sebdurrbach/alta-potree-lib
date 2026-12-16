@@ -90,11 +90,19 @@ server-side rendering and npm publishing are outside the current scope.
   EPT hierarchy pages and COPC hierarchy pages are loaded as needed. Three.js
   and `@types/three` are pinned to `0.187.0`, the only version validated in
   the packed browser consumer.
-- Optional `PointCloudSession` instances bound concurrent loads (default 4),
-  abort in-flight work, and own loaded point clouds until session or cloud
-  disposal. Decoder workers are per-load and terminated when decoding settles;
-  no shared worker pool or cache/LRU currently exists. The session must not
-  require jQuery, DOM UI or a viewer.
+- Optional `PointCloudSession` instances bound initial cloud loads
+  (`maxConcurrentLoads`, default 4) and own loaded point clouds until session
+  or cloud disposal. They also bound child expansion across owned clouds:
+  `maxConcurrentNodeLoads` defaults to 4 active node/hierarchy-page operations,
+  and `maxQueuedNodeLoads` defaults to 64 waiting operations (0 is valid).
+  Node operations retain their slot through hierarchy resolution, point-data
+  requests/ranges and decoding; POC hierarchy-page requests use a separate
+  scheduled slot. Queue overflow is a typed `capacity` failure and rejects the
+  whole expansion without attaching partial children. Standalone
+  `loadPointCloud()` calls do not share this queue. Decoder workers are
+  per-node and terminated when decoding settles; no shared worker pool or
+  cache/LRU currently exists. The session must not require jQuery, DOM UI or a
+  viewer.
 - Initial format migration covers POC binary/LAS/LAZ, EPT
   binary/LAZ/Zstandard and COPC with progressive child loading. Potree 2.0 and
   Arena4D remain unsupported.

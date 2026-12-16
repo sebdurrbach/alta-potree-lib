@@ -206,6 +206,13 @@ const results = {};
           resolvedAssets.add(filename);
           return assets[filename];
         }
+        function resolveSessionAsset(asset) {
+          const resolved = resolveAsset(asset);
+          if (asset.kind === "decoder") return resolved;
+          const marked = new URL(resolved);
+          marked.searchParams.set("nodeQueueProbe", "1");
+          return marked;
+        }
 try {
           for (const [name, folder, metadataFile] of [
             ["binary", "lion_takanawa", "cloud.js"],
@@ -485,25 +492,42 @@ try {
       results.eptNodeCancellation = error.stage;
     }
 
-    const session = new PointCloudSession({ maxConcurrentLoads: 1 });
+    const session = new PointCloudSession({
+      maxConcurrentLoads: 1,
+      maxConcurrentNodeLoads: 2,
+      maxQueuedNodeLoads: 64
+    });
     const sessionClouds = await Promise.all([
       session.loadPointCloud(new URL(
-        "/pointclouds/lion_takanawa/cloud.js?delay=100&session=1",
+        "/pointclouds/lion_takanawa/cloud.js?delay=100&session=1&nodeQueueProbe=1",
         origin
       )),
       session.loadPointCloud(new URL(
-        "/pointclouds/lion_takanawa_las/cloud.js?delay=100&session=1",
+        "/pointclouds/lion_takanawa_las/cloud.js?delay=100&session=1&nodeQueueProbe=1",
         origin
       )),
       session.loadPointCloud(
-        new URL("/pointclouds/lion_takanawa_ept_bin/ept.json", origin),
-        { assetUrl: resolveAsset }
+        new URL("/pointclouds/lion_takanawa_ept_bin/ept.json?nodeQueueProbe=1", origin),
+        { assetUrl: resolveSessionAsset }
       ),
       session.loadPointCloud(
-        new URL("/pointclouds/lion_takanawa.copc.laz", origin),
-        { assetUrl: resolveAsset }
+        new URL("/pointclouds/lion_takanawa_ept_laz/ept.json?nodeQueueProbe=1", origin),
+        { assetUrl: resolveSessionAsset }
+      ),
+      session.loadPointCloud(
+        new URL("/pointclouds/lion_takanawa.copc.laz?nodeQueueProbe=1", origin),
+        { assetUrl: resolveSessionAsset }
       )
     ]);
+    const [duplicateSessionFirst, duplicateSessionSecond] = await Promise.all([
+      sessionClouds[0].loadChildren(),
+      sessionClouds[0].loadChildren()
+    ]);
+    results.sessionDuplicateNodeLoads =
+      duplicateSessionFirst.length === duplicateSessionSecond.length &&
+      duplicateSessionFirst.every(
+        (node, index) => node === duplicateSessionSecond[index]
+      );
     const sessionChildren = await Promise.all(
       sessionClouds.map((cloud) => cloud.loadChildren())
     );
@@ -521,6 +545,60 @@ try {
       geometryDisposals: sessionGeometryDisposals,
       materialDisposals: sessionMaterialDisposals
     };
+
+    const saturatedSession = new PointCloudSession({
+      maxConcurrentNodeLoads: 1,
+      maxQueuedNodeLoads: 1
+    });
+    const saturatedCloud = await saturatedSession.loadPointCloud(
+      new URL("/pointclouds/lion_takanawa/cloud.js", origin)
+    );
+    try {
+      await saturatedCloud.loadChildren();
+      throw new Error("saturated node queue unexpectedly accepted expansion");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) ||
+          error.stage !== "capacity") throw error;
+      results.nodeQueueCapacity = error.stage;
+    }
+    results.nodeQueueCapacityChildren = saturatedCloud.children.length;
+    saturatedSession.dispose();
+
+    const cancelledNodeSession = new PointCloudSession({
+      maxConcurrentNodeLoads: 1,
+      maxQueuedNodeLoads: 16
+    });
+    const cancelledNodeCloud = await cancelledNodeSession.loadPointCloud(
+      new URL("/pointclouds/lion_takanawa/cloud.js", origin),
+      {
+        assetUrl: ({ kind, url }) => {
+          const filename = url.pathname.split("/").pop() ?? "";
+          if (
+            kind !== "points" ||
+            filename.length !== 6 ||
+            !filename.startsWith("r") ||
+            !filename.endsWith(".bin")
+          ) {
+            return url;
+          }
+          const delayed = new URL(url);
+          delayed.searchParams.set("delay", "250");
+          return delayed;
+        }
+      }
+    );
+    const cancelledNodeExpansion = cancelledNodeCloud.loadChildren();
+    setTimeout(() => cancelledNodeSession.dispose(), 50);
+    try {
+      await cancelledNodeExpansion;
+      throw new Error("session disposal unexpectedly resolved node expansion");
+    } catch (error) {
+      if (!(error instanceof PointCloudLoadError) ||
+          error.stage !== "cancelled") throw error;
+      results.queuedNodeCancellation = error.stage;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    results.nodesAfterQueuedCancellation = cancelledNodeCloud.children.length;
 
     const closingSession = new PointCloudSession({ maxConcurrentLoads: 1 });
     const slowSessionUrl = new URL(
@@ -544,6 +622,15 @@ try {
       if (!(error instanceof RangeError)) throw error;
       results.invalidSessionLimit = true;
     }
+    try {
+      new PointCloudSession({ maxQueuedNodeLoads: -1 });
+      throw new Error("invalid node queue capacity unexpectedly accepted");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      results.invalidNodeQueueLimit = true;
+    }
+    new PointCloudSession({ maxQueuedNodeLoads: 0 }).dispose();
+    results.zeroNodeQueueLimit = true;
     results.resolvedAssets = [...resolvedAssets].sort();
 } catch (error) {
   const causes = [];
@@ -575,12 +662,30 @@ document.body.textContent = JSON.stringify(results);
       const page = await browser.newPage();
       const rangeRequests = [];
       const copcRequests = [];
+      let nodeQueueProbeActive = 0;
+      let nodeQueueProbePeak = 0;
+      const completeNodeQueueProbe = (request) => {
+        if (new URL(request.url()).searchParams.has("nodeQueueProbe")) {
+          nodeQueueProbeActive--;
+        }
+      };
       page.on("request", (request) => {
         if (request.headers().range) rangeRequests.push(request.url());
-        if (request.url().endsWith("lion_takanawa.copc.laz")) {
+        if (
+          new URL(request.url()).pathname.endsWith("lion_takanawa.copc.laz")
+        ) {
           copcRequests.push(Boolean(request.headers().range));
         }
+        if (new URL(request.url()).searchParams.has("nodeQueueProbe")) {
+          nodeQueueProbeActive++;
+          nodeQueueProbePeak = Math.max(
+            nodeQueueProbePeak,
+            nodeQueueProbeActive,
+          );
+        }
       });
+      page.on("requestfinished", completeNodeQueueProbe);
+      page.on("requestfailed", completeNodeQueueProbe);
       await page.route("**/unsupported-ept/ept.json", (route) =>
         route.fulfill({
           contentType: "application/json",
@@ -666,10 +771,21 @@ document.body.textContent = JSON.stringify(results);
       );
       assert.equal(result.sessionCancellation, "cancelled");
       assert.equal(result.invalidSessionLimit, true);
+      assert.equal(result.invalidNodeQueueLimit, true);
+      assert.equal(result.zeroNodeQueueLimit, true);
+      assert.equal(result.sessionDuplicateNodeLoads, true);
+      assert.equal(result.nodeQueueCapacity, "capacity");
+      assert.equal(result.nodeQueueCapacityChildren, 0);
+      assert.equal(result.queuedNodeCancellation, "cancelled");
+      assert.equal(result.nodesAfterQueuedCancellation, 0);
       assert.equal(fixtureServer.maxSessionMetadataConcurrency(), 1);
       assert(
         rangeRequests.length > 0,
         "COPC loader did not request byte ranges",
+      );
+      assert(
+        nodeQueueProbePeak <= 2 && nodeQueueProbePeak > 0,
+        `session node expansion request peak was ${nodeQueueProbePeak}`,
       );
       assert(
         copcRequests.filter(Boolean).length > 1,
@@ -700,6 +816,8 @@ document.body.textContent = JSON.stringify(results);
       assert.match(declaration, /PointCloudLoadError/);
       assert.match(declaration, /PointCloudSession/);
       assert.match(declaration, /PointCloudNode/);
+      assert.match(declaration, /maxConcurrentNodeLoads/);
+      assert.match(declaration, /maxQueuedNodeLoads/);
       assert.deepEqual(errors, [], errors.join("\n"));
     } finally {
       if (browser) await browser.close();

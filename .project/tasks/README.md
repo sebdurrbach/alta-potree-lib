@@ -34,7 +34,7 @@ example does not exclude other capabilities.
 | [013: progressive EPT/COPC child-node loading](013-ept-copc-progressive-nodes.md) | done | 008, 009 |
 | [014: render a real cloud in the browser demo](014-real-cloud-demo.md) | done | 005, 012, 013, 022 |
 | [015: measure streaming and rendering workloads](015-streaming-baseline.md) | done | 014 |
-| [016: bound streaming work](016-streaming-limits.md) | pending | 015 |
+| [016: bound streaming work](016-streaming-limits.md) | done | 015 |
 | [017: add camera-driven level of detail](017-camera-lod.md) | pending | 016, 022 |
 | [018: bound resident node resources](018-node-residency.md) | pending | 017 |
 | [019: inventory Potree capabilities and plan support](019-initial-support-scope.md) | pending | 003, 004, 013, 022 |
@@ -45,6 +45,7 @@ example does not exclude other capabilities.
 | [024: add viewer colorimetry](024-viewer-colorimetry.md) | pending | 019, 022, 023 |
 | [025: validate the Potree capability goal](025-parity-validation.md) | pending | 019, 020, required capability tasks from 019 |
 
-Tasks **016** and **019** are ready: 016 uses task 015's measured workload to
-bound expansion work, and 019 inventories and schedules the remaining Potree
-capabilities. Do not start a follow-up as part of another task.
+Tasks **017** and **019** are ready: 017 builds camera-driven selection on the
+bounded expansion queue from 016, and 019 inventories and schedules the
+remaining Potree capabilities. Do not start a follow-up as part of another
+task.

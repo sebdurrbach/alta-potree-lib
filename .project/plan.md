@@ -76,11 +76,11 @@ separate approval.
    resource ownership are designed in [ADR 0005](adr/0005-viewer-api-and-ownership.md).
 4. **In progress:** typed loaders, sessions and explicit node expansion
    are implemented. Task 014 provides a real-cloud demo baseline and task 015
-   records repeatable multilevel EPT and range-backed COPC measurements. Use
-   them to bound streaming work ([016](tasks/016-streaming-limits.md)), add
-   camera-driven LOD ([017](tasks/017-camera-lod.md)), and bound resident node
-   resources ([018](tasks/018-node-residency.md)). Task 019 independently
-   inventories Potree capabilities.
+   records repeatable multilevel EPT and range-backed COPC measurements. Task
+   016 bounds session-owned expansion work; next add camera-driven LOD
+   ([017](tasks/017-camera-lod.md)) and bound resident node resources
+   ([018](tasks/018-node-residency.md)). Task 019 independently inventories
+   Potree capabilities.
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry
@@ -213,3 +213,25 @@ excludes `.project/` and tests. Task 019 remains independently ready. No new
 task or prerequisite change is needed. This test-only tooling changes no
 public API, usage or observable behavior, so no library README update,
 specification change or ADR is needed.
+
+## Pipeline review: bounded streaming work, 2026-12-16
+
+Task 016 adds session-owned expansion scheduling with 4 active node operations
+and 64 queued operations by default, independently of the unchanged initial
+load cap. Saturation produces typed capacity failures and cancels the complete
+expansion batch; queued and active work is cancelled on disposal. Standalone
+loaders retain their previous behavior. The library README documents limits,
+queue units, error behavior, ownership and standalone usage.
+
+`npm --prefix packages/library test` passed 6/6, including packed browser
+coverage for queue saturation, cancellation, duplicate expansion, EPT LAZ and
+range-backed COPC; a five-cloud workload also stayed within its configured
+two-request cap. In three Chromium/SwiftShader repetitions, EPT and COPC
+request/worker peaks were both 4, below task 015's 7 and 8 peaks; all geometry,
+material, scene and worker cleanup gates passed. Typecheck, lint, format check,
+library package dry-run (no `.project/`) and `git diff --check` passed.
+
+Task 017 is ready; task 018 remains dependent on it; task 019 remains
+independently ready. No new task or dependency adjustment is needed. The local
+demo uses the unchanged standalone loader path, so there is no new interaction
+to check. No viewer API or behavior changed.

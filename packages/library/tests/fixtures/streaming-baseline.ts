@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadPointCloud, type PointCloudNode } from "../../src/index";
+import { PointCloudSession, type PointCloudNode } from "../../src/index";
 import copcDecoderWorkerUrl from "../../dist/workers/CopcDecoderWorker.js?url";
 import lazPerfWasmUrl from "../../dist/workers/laz-perf.wasm?url";
 
@@ -111,7 +111,11 @@ function percentile(values: readonly number[], proportion: number): number {
 
 async function runCycle(): Promise<CycleResult> {
   const startedAt = performance.now();
-  const root = await loadPointCloud(sourceUrl, {
+  const session = new PointCloudSession({
+    maxConcurrentNodeLoads: 4,
+    maxQueuedNodeLoads: 64,
+  });
+  const root = await session.loadPointCloud(sourceUrl, {
     assetUrl: ({ kind, url }) => {
       if (kind !== "decoder") return url;
       return assetUrls.get(url.pathname.split("/").pop() ?? "") ?? url;
@@ -166,7 +170,7 @@ async function runCycle(): Promise<CycleResult> {
   const geometryArrayBytes = getGeometryArrayBytes(nodes);
   const renderedPoints = renderer.info.render.points;
 
-  root.dispose();
+  session.dispose();
   scene.remove(root);
   await nextFrame();
 

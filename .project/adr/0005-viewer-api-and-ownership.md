@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Related tasks: [014](../tasks/014-real-cloud-demo.md),
+  [016](../tasks/016-streaming-limits.md),
   [017](../tasks/017-camera-lod.md), [022](../tasks/022-viewer-api-design.md),
   [023](../tasks/023-viewer-lifecycle.md), [024](../tasks/024-viewer-colorimetry.md)
 - Refines: [ADR 0004](0004-ui-free-viewer.md)
@@ -199,10 +200,12 @@ cloud.dispose();
 
 The managed viewer is intentionally opinionated about ownership; a future
 adapter for borrowed rendering resources would require a separate decision
-and explicit ownership contract. The exact camera/view shape, input bindings,
-error-event type, tool services, LOD policy, numeric budgets, capability set
-and colorimetry behavior remain deferred to tasks 017, 019 and 024. The viewer
-does not impose sidebar or application UI.
+and explicit ownership contract. Task 016 settles session-owned expansion
+limits and queue behavior for both explicit callers and future viewer LOD.
+Camera/view shape, input bindings, error-event type, tool services and LOD
+selection remain deferred to task 017; resident-memory budgets to 018;
+capability selection to 019; and colorimetry to 024. The viewer does not
+impose sidebar or application UI.
 
 ## Evidence
 

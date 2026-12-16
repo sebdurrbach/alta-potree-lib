@@ -62,9 +62,11 @@ hierarchy and point data use HTTP byte ranges. Child nodes are also
 the library does not choose a level of detail or schedule rendering. The
 returned promise resolves after the new nodes have been attached, so the
 application can request a render or update its own visibility policy then.
-Each call requests up to eight direct children in parallel. The session's
-`maxConcurrentLoads` limit applies to initial cloud loads, not node expansion;
-applications control expansion cadence.
+
+Standalone `loadPointCloud()` does not share an expansion queue. Each
+`loadChildren()` call may request up to eight direct children concurrently, so
+applications using standalone clouds must control expansion cadence. To bound
+expansion across multiple clouds, load them through one `PointCloudSession`:
 
 ```ts
 const children = await cloud.loadChildren();
@@ -82,7 +84,11 @@ For applications loading multiple clouds, `PointCloudSession` provides a
 bounded loading queue and owns the loaded point clouds:
 
 ```ts
-const session = new PointCloudSession({ maxConcurrentLoads: 4 });
+const session = new PointCloudSession({
+  maxConcurrentLoads: 4,
+  maxConcurrentNodeLoads: 4,
+  maxQueuedNodeLoads: 64,
+});
 const cloud = await session.loadPointCloud("/pointclouds/example/ept.json", {
   assetUrl: ({ kind, url }) => {
     if (kind === "decoder") {
@@ -99,8 +105,21 @@ session.dispose(); // Aborts active loads and disposes every loaded point cloud.
 ```
 
 `maxConcurrentLoads` must be a positive safe integer and defaults to `4`.
-Disposing a session is idempotent and prevents new loads. Applications still
-own their scene, renderer, camera and scheduling; the session owns its in-flight
+It limits initial cloud loads only. `maxConcurrentNodeLoads` must be a
+positive safe integer and defaults to `4`; it limits active child-node
+operations across every cloud owned by the session. A slot covers that node's
+hierarchy resolution or page request, point-data network requests (including
+COPC byte ranges), and decode through completion. A POC hierarchy-page fetch
+is a separately scheduled operation. `maxQueuedNodeLoads` is the maximum
+number of waiting node or hierarchy-page operations, defaults to `64`, and
+may be `0`; active work is not included in this queue count. When the queue is
+full, a new operation fails with `PointCloudLoadError` at stage `"capacity"`.
+An expansion that encounters this failure is cancelled as a batch, disposes
+completed siblings and attaches no partial children; after reducing demand,
+the caller may retry. Aborting a cloud removes its queued operations and aborts
+active fetches and decoder workers. Disposing a session is idempotent, aborts
+in-flight and queued work, and prevents new loads. Applications still own
+their scene, renderer, camera and scheduling; the session owns its in-flight
 loads and returned point clouds, including any loaded child nodes. Each decoded
 worker is created for one node load and terminated when that decode settles or
 is cancelled. There is currently no shared worker pool or cache/LRU.
@@ -133,7 +152,10 @@ chromium`) or an existing Chrome/Chromium executable supplied through the
 `CHROME_PATH` environment variable. It builds and consumes packed test
 artifacts, including a representative worker, upstream shader and WASM asset.
 The loader tests cover local POC binary, LAS and LAZ, EPT binary/LAZ/Zstandard,
-and COPC fixtures in a packed browser consumer. The separate asset-spike test uses Vite's inline worker mode;
+and COPC fixtures in a packed browser consumer, including session queue
+saturation and cancellation. The streaming workload measures session-owned
+EPT LAZ and range-backed COPC expansion and enforces the four-operation active
+limit against the task 015 baseline. The separate asset-spike test uses Vite's inline worker mode;
 an application's Content Security Policy must permit blob workers. Library-
 mode WASM assets may be inlined, increasing bundle size.
 

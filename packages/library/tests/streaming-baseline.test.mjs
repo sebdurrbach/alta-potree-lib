@@ -205,9 +205,17 @@ test(
           assert(result.frameIntervalMs.p95 >= result.frameIntervalMs.p50);
           assert(result.workerCount > 0);
           assert(result.workerPeak > 0);
+          assert(
+            result.workerPeak <= 4,
+            `${dataset} worker peak exceeded the session node-load limit`,
+          );
           assert.equal(result.workersAfterRun, 0);
           assert(requestCount > 0);
           assert(requestPeak > 0);
+          assert(
+            requestPeak <= 4,
+            `${dataset} request peak exceeded the session node-load limit`,
+          );
           if (dataset === "copc") assert(rangeRequestCount > 0);
           assert.deepEqual(errors, []);
 

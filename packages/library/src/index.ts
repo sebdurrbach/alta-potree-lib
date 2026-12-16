@@ -26,6 +26,7 @@ export type PointCloudLoadErrorStage =
   | "hierarchy"
   | "points"
   | "decoder"
+  | "capacity"
   | "cancelled";
 
 export class PointCloudLoadError extends Error {
@@ -99,6 +100,7 @@ interface EptLoadContext {
   bounds: THREE.Box3;
   hierarchy: Map<string, number>;
   extension: string;
+  nodeLoadScheduler?: NodeLoadScheduler;
 }
 
 interface EptNodeDescriptor {
@@ -138,6 +140,7 @@ interface PocLoadContext {
   extension: string;
   hierarchyStepSize: number;
   hierarchyNodes: Map<string, PocNodeDescriptor>;
+  nodeLoadScheduler?: NodeLoadScheduler;
 }
 
 interface DecodedRoot {
@@ -1405,6 +1408,8 @@ class LoadedPointCloud extends THREE.Points {
 
 export interface PointCloudSessionOptions {
   maxConcurrentLoads?: number;
+  maxConcurrentNodeLoads?: number;
+  maxQueuedNodeLoads?: number;
 }
 
 interface QueuedLoad {
@@ -1413,6 +1418,123 @@ interface QueuedLoad {
   resolve: (release: () => void) => void;
   reject: (error: PointCloudLoadError) => void;
   onAbort: () => void;
+}
+
+interface QueuedNodeLoad {
+  signal: AbortSignal;
+  source: string;
+  start: () => void;
+  reject: (error: PointCloudLoadError) => void;
+  onAbort: () => void;
+}
+
+function cancelledNodeLoad(
+  source: string,
+  reason?: unknown,
+): PointCloudLoadError {
+  return new PointCloudLoadError(
+    "cancelled",
+    source,
+    "Point-cloud node loading was cancelled.",
+    reason === undefined ? undefined : { cause: reason },
+  );
+}
+
+class NodeLoadScheduler {
+  readonly #maxConcurrent: number;
+  readonly #maxQueued: number;
+  readonly #queue: QueuedNodeLoad[] = [];
+  #active = 0;
+  #disposed = false;
+
+  constructor(maxConcurrent: number, maxQueued: number) {
+    this.#maxConcurrent = maxConcurrent;
+    this.#maxQueued = maxQueued;
+  }
+
+  run<T>(
+    signal: AbortSignal,
+    source: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    if (signal.aborted) {
+      return Promise.reject(cancelledNodeLoad(source, signal.reason));
+    }
+    if (this.#disposed) {
+      return Promise.reject(cancelledNodeLoad(source));
+    }
+
+    return new Promise<T>((resolve, reject) => {
+      const start = (): void => {
+        signal.removeEventListener("abort", queued.onAbort);
+        this.#active++;
+        void Promise.resolve()
+          .then(() => {
+            if (signal.aborted) {
+              throw cancelledNodeLoad(source, signal.reason);
+            }
+            return operation();
+          })
+          .then(resolve, reject)
+          .finally(() => this.#release());
+      };
+      const queued: QueuedNodeLoad = {
+        signal,
+        source,
+        start,
+        reject,
+        onAbort: () => {
+          const index = this.#queue.indexOf(queued);
+          if (index < 0) return;
+          this.#queue.splice(index, 1);
+          signal.removeEventListener("abort", queued.onAbort);
+          reject(cancelledNodeLoad(source, signal.reason));
+        },
+      };
+
+      if (this.#active < this.#maxConcurrent) {
+        start();
+        return;
+      }
+      if (this.#queue.length >= this.#maxQueued) {
+        reject(
+          new PointCloudLoadError(
+            "capacity",
+            source,
+            "Point-cloud node-load queue capacity has been reached.",
+          ),
+        );
+        return;
+      }
+      this.#queue.push(queued);
+      signal.addEventListener("abort", queued.onAbort, { once: true });
+      if (signal.aborted) queued.onAbort();
+    });
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const queued of this.#queue.splice(0)) {
+      queued.signal.removeEventListener("abort", queued.onAbort);
+      queued.reject(cancelledNodeLoad(queued.source));
+    }
+  }
+
+  #release(): void {
+    this.#active--;
+    while (this.#queue.length > 0) {
+      const queued = this.#queue.shift();
+      if (!queued) break;
+      queued.signal.removeEventListener("abort", queued.onAbort);
+      if (queued.signal.aborted) {
+        queued.reject(cancelledNodeLoad(queued.source, queued.signal.reason));
+        continue;
+      }
+      queued.start();
+      return;
+    }
+  }
 }
 
 function cancelledSessionLoad(
@@ -1429,6 +1551,7 @@ function cancelledSessionLoad(
 
 export class PointCloudSession {
   readonly #maxConcurrentLoads: number;
+  readonly #nodeLoadScheduler: NodeLoadScheduler;
   readonly #controllers = new Set<AbortController>();
   readonly #pointClouds = new Set<LoadedPointCloud>();
   readonly #queue: QueuedLoad[] = [];
@@ -1437,12 +1560,31 @@ export class PointCloudSession {
 
   constructor(options: PointCloudSessionOptions = {}) {
     const maxConcurrentLoads = options.maxConcurrentLoads ?? 4;
+    const maxConcurrentNodeLoads = options.maxConcurrentNodeLoads ?? 4;
+    const maxQueuedNodeLoads = options.maxQueuedNodeLoads ?? 64;
     if (!Number.isSafeInteger(maxConcurrentLoads) || maxConcurrentLoads < 1) {
       throw new RangeError(
         "maxConcurrentLoads must be a positive safe integer.",
       );
     }
+    if (
+      !Number.isSafeInteger(maxConcurrentNodeLoads) ||
+      maxConcurrentNodeLoads < 1
+    ) {
+      throw new RangeError(
+        "maxConcurrentNodeLoads must be a positive safe integer.",
+      );
+    }
+    if (!Number.isSafeInteger(maxQueuedNodeLoads) || maxQueuedNodeLoads < 0) {
+      throw new RangeError(
+        "maxQueuedNodeLoads must be a non-negative safe integer.",
+      );
+    }
     this.#maxConcurrentLoads = maxConcurrentLoads;
+    this.#nodeLoadScheduler = new NodeLoadScheduler(
+      maxConcurrentNodeLoads,
+      maxQueuedNodeLoads,
+    );
   }
 
   async loadPointCloud(
@@ -1472,6 +1614,7 @@ export class PointCloudSession {
           this.#pointClouds.delete(cloud);
           options.signal?.removeEventListener("abort", forwardAbort);
         },
+        this.#nodeLoadScheduler,
       );
       if (this.#disposed || controller.signal.aborted) {
         pointCloud.dispose();
@@ -1496,6 +1639,7 @@ export class PointCloudSession {
     this.#controllers.clear();
     for (const pointCloud of this.#pointClouds) pointCloud.dispose();
     this.#pointClouds.clear();
+    this.#nodeLoadScheduler.dispose();
   }
 
   #acquire(signal: AbortSignal, source: string): Promise<() => void> {
@@ -1789,30 +1933,41 @@ async function loadPocChildren(
       getPocHierarchyPath(context, descriptor.name),
       context.options,
     );
-    const hierarchyBuffer = await fetchArrayBuffer(
-      hierarchyUrl,
-      "hierarchy",
-      signal,
-    );
-    const hierarchyNodes = parseHierarchy(
-      hierarchyBuffer,
-      descriptor.name,
-      hierarchyUrl.href,
-    );
-    const hierarchyRoot = hierarchyNodes.get(descriptor.name);
-    if (
-      !hierarchyRoot ||
-      (descriptor.pointCount !== undefined &&
-        hierarchyRoot.pointCount !== descriptor.pointCount)
-    ) {
-      throw new PointCloudLoadError(
+    const loadHierarchyPage = async (): Promise<void> => {
+      const hierarchyBuffer = await fetchArrayBuffer(
+        hierarchyUrl,
         "hierarchy",
-        hierarchyUrl.href,
-        `POC hierarchy page does not match node ${descriptor.name}.`,
+        signal,
       );
-    }
-    for (const [name, node] of hierarchyNodes) {
-      context.hierarchyNodes.set(name, node);
+      const hierarchyNodes = parseHierarchy(
+        hierarchyBuffer,
+        descriptor.name,
+        hierarchyUrl.href,
+      );
+      const hierarchyRoot = hierarchyNodes.get(descriptor.name);
+      if (
+        !hierarchyRoot ||
+        (descriptor.pointCount !== undefined &&
+          hierarchyRoot.pointCount !== descriptor.pointCount)
+      ) {
+        throw new PointCloudLoadError(
+          "hierarchy",
+          hierarchyUrl.href,
+          `POC hierarchy page does not match node ${descriptor.name}.`,
+        );
+      }
+      for (const [name, node] of hierarchyNodes) {
+        context.hierarchyNodes.set(name, node);
+      }
+    };
+    if (context.nodeLoadScheduler) {
+      await context.nodeLoadScheduler.run(
+        signal,
+        hierarchyUrl.href,
+        loadHierarchyPage,
+      );
+    } else {
+      await loadHierarchyPage();
     }
   }
 
@@ -1835,17 +1990,25 @@ async function loadPocChildren(
   const childLoads = children.map(async (child) => {
     const childIndex = Number(child.name.at(-1));
     const childBounds = getPocChildBounds(bounds, childIndex);
-    return await loadPocNode(
-      context,
-      child,
-      level + 1,
-      childBounds,
-      operationController.signal,
-      signal,
-      undefined,
-      undefined,
-      parent,
-    );
+    const loadChild = (): Promise<LoadedPointCloud> =>
+      loadPocNode(
+        context,
+        child,
+        level + 1,
+        childBounds,
+        operationController.signal,
+        signal,
+        undefined,
+        undefined,
+        parent,
+      );
+    return context.nodeLoadScheduler
+      ? context.nodeLoadScheduler.run(
+          operationController.signal,
+          child.name,
+          loadChild,
+        )
+      : loadChild();
   });
   try {
     const childrenLoaded = await Promise.all(childLoads);
@@ -1875,6 +2038,7 @@ async function loadPocPointCloud(
   source: string | URL,
   options: PointCloudLoadOptions = {},
   onDispose?: (pointCloud: LoadedPointCloud) => void,
+  nodeLoadScheduler?: NodeLoadScheduler,
 ): Promise<LoadedPointCloud> {
   const metadataUrl =
     source instanceof URL ? source : new URL(source, location.href);
@@ -2001,6 +2165,7 @@ async function loadPocPointCloud(
         ? Number(metadata.hierarchyStepSize)
         : 1,
       hierarchyNodes,
+      nodeLoadScheduler,
     };
     stage = "points";
     const root = await loadPocNode(
@@ -2046,6 +2211,7 @@ async function loadEptPointCloud(
   metadataUrl: URL,
   options: PointCloudLoadOptions,
   onDispose?: (pointCloud: LoadedPointCloud) => void,
+  nodeLoadScheduler?: NodeLoadScheduler,
 ): Promise<LoadedPointCloud> {
   const signal = options.signal ?? new AbortController().signal;
   checkCancelled(signal, metadataUrl.href);
@@ -2081,6 +2247,7 @@ async function loadEptPointCloud(
         : metadata.dataType === "zstandard"
           ? ".zst"
           : ".laz",
+    nodeLoadScheduler,
   };
   return loadEptNode(
     context,
@@ -2337,16 +2504,24 @@ async function loadEptChildren(
   const operationController = new AbortController();
   const forwardAbort = (): void => operationController.abort(signal.reason);
   signal.addEventListener("abort", forwardAbort, { once: true });
-  const childLoads = children.map((child) =>
-    loadEptNode(
-      context,
-      child,
-      level + 1,
-      bounds,
-      operationController.signal,
-      parent,
-    ),
-  );
+  const childLoads = children.map((child) => {
+    const loadChild = (): Promise<LoadedPointCloud> =>
+      loadEptNode(
+        context,
+        child,
+        level + 1,
+        bounds,
+        operationController.signal,
+        parent,
+      );
+    return context.nodeLoadScheduler
+      ? context.nodeLoadScheduler.run(
+          operationController.signal,
+          child.key,
+          loadChild,
+        )
+      : loadChild();
+  });
   try {
     const loaded = await Promise.all(childLoads);
     checkCancelled(signal, descriptor.key);
@@ -2375,6 +2550,7 @@ async function loadCopcPointCloud(
   sourceUrl: URL,
   options: PointCloudLoadOptions,
   onDispose?: (pointCloud: LoadedPointCloud) => void,
+  nodeLoadScheduler?: NodeLoadScheduler,
 ): Promise<LoadedPointCloud> {
   const asset = assetUrl("points", sourceUrl, options);
   const workerUrl = assetUrl(
@@ -2395,6 +2571,7 @@ async function loadCopcPointCloud(
     options,
     workerUrl,
     wasmUrl,
+    nodeLoadScheduler,
   };
   const signal = options.signal ?? new AbortController().signal;
   checkCancelled(signal, asset.href);
@@ -2414,6 +2591,7 @@ interface CopcLoadContext {
   options: PointCloudLoadOptions;
   workerUrl: URL;
   wasmUrl: URL;
+  nodeLoadScheduler?: NodeLoadScheduler;
   bounds?: THREE.Box3;
 }
 
@@ -2636,16 +2814,24 @@ async function loadCopcChildren(
   const operationController = new AbortController();
   const forwardAbort = (): void => operationController.abort(signal.reason);
   signal.addEventListener("abort", forwardAbort, { once: true });
-  const childLoads = children.map((child) =>
-    loadCopcNode(
-      context,
-      child,
-      level + 1,
-      bounds,
-      operationController.signal,
-      parent,
-    ),
-  );
+  const childLoads = children.map((child) => {
+    const loadChild = (): Promise<LoadedPointCloud> =>
+      loadCopcNode(
+        context,
+        child,
+        level + 1,
+        bounds,
+        operationController.signal,
+        parent,
+      );
+    return context.nodeLoadScheduler
+      ? context.nodeLoadScheduler.run(
+          operationController.signal,
+          child.key,
+          loadChild,
+        )
+      : loadChild();
+  });
   try {
     const loaded = await Promise.all(childLoads);
     checkCancelled(signal, context.asset.href);
@@ -2674,15 +2860,16 @@ async function loadPointCloudInternal(
   source: string | URL,
   options: PointCloudLoadOptions = {},
   onDispose?: (pointCloud: LoadedPointCloud) => void,
+  nodeLoadScheduler?: NodeLoadScheduler,
 ): Promise<LoadedPointCloud> {
   const url = source instanceof URL ? source : new URL(source, location.href);
   const path = url.pathname.toLowerCase();
   if (path.endsWith("cloud.js"))
-    return loadPocPointCloud(url, options, onDispose);
+    return loadPocPointCloud(url, options, onDispose, nodeLoadScheduler);
   if (path.endsWith("ept.json"))
-    return loadEptPointCloud(url, options, onDispose);
+    return loadEptPointCloud(url, options, onDispose, nodeLoadScheduler);
   if (path.endsWith(".copc.laz"))
-    return loadCopcPointCloud(url, options, onDispose);
+    return loadCopcPointCloud(url, options, onDispose, nodeLoadScheduler);
   throw new PointCloudLoadError(
     "unsupported-format",
     url.href,
