@@ -21,7 +21,7 @@ Follow-ups are separate tasks, not automatic extensions of the current task.
 | [003: inventory and behavior baseline](003-inventory.md) | done | setup, fork |
 | [004: API and architecture design](004-architecture.md) | done | 003 |
 | [005: local browser demo](005-browser-demo.md) | done | 001 |
-| [006: EPT browser fixture wiring](006-ept-fixtures.md) | pending | 003, 004, 010 |
+| [006: EPT browser fixture wiring](006-ept-fixtures.md) | done | 003, 004, 010 |
 | [007: typed POC loader lifecycle](007-poclifecycle.md) | pending | 003, 004 |
 | [008: typed EPT/COPC loader lifecycle](008-ept-copc-lifecycle.md) | pending | 006, 007 |
 | [009: resource session and viewer boundary](009-resource-session.md) | pending | 007, 008 |

@@ -38,9 +38,8 @@ rendering and npm publishing are outside the current scope.
   Chromium baselines in the current checkout.
 - Potree 2.0 `metadata.json` and Arena4D `.vpc` are inventoried as loader
   branches but not yet supported by measured browser baselines.
-- EPT binary and Zstandard root decoding now pass after task 010 repaired the
-  legacy loader/node contract; task 006 remains pending for its fixture-wiring
-  task and has not been started.
+- EPT binary and Zstandard root decoding and browser fixture wiring now pass
+  after tasks 010 and 006 completed the loader repair and Chromium baseline.
 - The current public entry and loader lifecycle are viewer/global-state coupled;
   a future supported API must explicitly separate loading, rendering and UI.
 

@@ -67,7 +67,8 @@ supported rendering runtime. Publishing requires separate approval.
 
 Task [004: API and architecture design](tasks/004-architecture.md) is complete
 and records the accepted boundary in [ADR 0003](adr/0003-library-api-architecture.md).
-Task [010: EPT loader repair](tasks/010-ept-binary-loader-repair.md) is complete
-and unblocks [006: EPT browser fixture wiring](tasks/006-ept-fixtures.md),
-which is pending and was not started in task 010. Task [007: typed POC loader
-lifecycle](tasks/007-poclifecycle.md) remains independently ready.
+Tasks [010: EPT loader repair](tasks/010-ept-binary-loader-repair.md) and
+[006: EPT browser fixture wiring](tasks/006-ept-fixtures.md) are complete.
+Both EPT binary and Zstandard fixtures now pass the Chromium root-decoding
+baseline. Task [007: typed POC loader lifecycle](tasks/007-poclifecycle.md)
+remains independently ready.

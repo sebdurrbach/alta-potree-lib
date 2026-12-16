@@ -1,6 +1,6 @@
 # Task 006: EPT browser fixture wiring
 
-- Status: pending
+- Status: done
 - Prerequisites: tasks 003, 004, 010
 - Related: [task 003](003-inventory.md), [specs](../specs.md)
 
@@ -24,6 +24,18 @@ Changing EPT loader behavior or migrating the implementation.
 - The baseline command and result are recorded in this task.
 
 ## Validation commands and results
+
+The COPC runtime was already wired in both fixture pages before this task
+started. The implementation check confirmed that
+`examples/ept_binary.html` and `examples/ept_zstandard.html` each include
+`libs/copc/index.js`.
+
+`cd packages/library && node --test tests/ept-loader.test.mjs`: pass. The
+Chromium matrix loaded and decoded roots for EPT binary and Zstandard, with
+one point cloud per fixture and no captured page, console or HTTP errors.
+
+`cd packages/library && npm test`: pass, 4/4 tests, including the EPT fixture
+matrix and existing package/demo checks.
 
 `npx gulp build`: pass, with an existing Node deprecation warning.
 
@@ -62,8 +74,8 @@ if (failed) process.exitCode = 1;
 EOF
 ```
 
-Result: exit 1. Both binary and Zstandard returned HTTP 200 and added one
-point-cloud object, but root geometry was not loaded and each raised
+Earlier result: exit 1. Both binary and Zstandard returned HTTP 200 and added
+one point-cloud object, but root geometry was not loaded and each raised
 `node.url is not a function`. The EPT LAZ control returned HTTP 200, added one
 point cloud, loaded its root and produced no captured errors. Creating a cloud
 object alone does not demonstrate successful decoding.
@@ -71,15 +83,16 @@ object alone does not demonstrate successful decoding.
 ## Decisions and blockers
 
 The pages now include `libs/copc/index.js`, matching `examples/ept.html` and
-`examples/copc.html`. This exposes a separate incompatibility: the shared
-binary/Zstandard loader calls `node.url()`, but the current
-`PointCloudCopcGeometryNode` has no such method. Its later parse path also
-references old node fields (`node.ept` and `node.key.b`), which need investigation
-as part of the loader repair. Fixing loader behavior is outside this task.
+`examples/copc.html`. Task 010 repaired the separate loader incompatibility;
+fixture wiring itself required no code change for this task.
 
 ## Pipeline review
 
-Added [task 010](010-ept-binary-loader-repair.md) to repair the legacy decoder
-path and establish actual root decoding; task 006 is blocked on it and must
-then rerun its baseline. Task 008 remains gated on task 006. Task 007 is
-independently ready. No follow-up was started.
+Task 010 repaired the legacy decoder blocker. Task 006 now passes the same
+root-decoding Chromium baseline for binary and Zstandard that task 010 uses,
+and both pages have the required COPC runtime. Task 008 remains gated on tasks
+006 and 007, while task 007 remains independently ready.
+
+No library API or usage documentation change is needed: this task only restores
+the existing example fixtures and verifies behavior; it does not add or change
+public library contracts.
