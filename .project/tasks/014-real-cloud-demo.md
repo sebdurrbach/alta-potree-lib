@@ -1,6 +1,6 @@
 # Task 014: Render a real cloud in the browser demo
 
-- Status: pending
+- Status: done
 - Prerequisites: 005, 012, 013, 022
 - Related: [specs](../specs.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
 
@@ -30,17 +30,46 @@ parity.
 
 ## Validation commands and results
 
-Not run; pending.
+- The project owner manually viewed the demo point cloud and confirmed that
+  the expand-root-children button works.
+- `cd packages/library && npm run build && node --test tests/demo.test.mjs` —
+  the initial browser run passed the dev/preview real-cloud checks but exposed
+  that the isolated HMR test copy lacked generated worker assets. The test
+  fixture now links the package's built `dist/` assets.
+- `cd packages/library && node --test tests/demo.test.mjs` — passed, 2/2,
+  including development and preview root/child rendering, visible pixel
+  changes, a forced 404 load error, teardown, and source hot reload.
+- `npm --prefix packages/library test` — passed, 5/5, including package build,
+  packed browser consumer, demo, EPT and POC loader tests.
+- `npm --prefix packages/library run typecheck` — passed.
+- `npm --prefix packages/library run lint` — passed.
+- `npm --prefix packages/library run format:check` — passed.
+- `cd packages/library && npm pack --dry-run --json` — passed; the package
+  contained the decoder worker and WASM, with no demo, fixture or `.project/`
+  files.
+- `git diff --check` — passed.
 
 ## Decisions and blockers
 
-Select a representative tracked fixture after checking attribution and
-asset-serving requirements. Do not add a remote runtime dependency.
+Use the tracked Potree Takanawa EPT LAZ fixture; its directory has no separate
+data notice, so the demo attributes the upstream fixture and retains the
+repository BSD-2-Clause notice without making a separate dataset licensing
+claim. Vite serves it from the local tracked directory and copies it only into
+generated `demo/dist` for preview. The npm package excludes both the demo and
+dataset. The EPT LAZ decoder uses the
+packaged `CopcDecoderWorker.js` and `laz-perf.wasm`, resolved with Vite `?url`
+imports. No remote runtime dependency or blocker.
 
 ## Documentation
 
-Update the library README with the real-data demo, asset setup and teardown.
+Updated `packages/library/README.md` with fixture provenance, worker/WASM
+setup, dev and preview commands, the child expansion example, CSP needs, and
+ownership/teardown. No public library API or loader behavior changed; no
+specification or ADR update is needed.
 
 ## Pipeline review
 
-Pending completion.
+Task 015 is now ready to measure the real root/child streaming and rendering
+path; task 019 remains independently ready to inventory Potree capabilities.
+No new task, prerequisite change or follow-up is justified by this demo
+baseline. Neither follow-up was started.

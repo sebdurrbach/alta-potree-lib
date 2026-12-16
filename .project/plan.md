@@ -53,9 +53,11 @@ separate approval.
   012 and 013.
   The package pins the only tested Three.js peer version, `0.187.0`.
 - A local Vite browser demo is available in `packages/library`; see
-  [task 005](tasks/005-browser-demo.md). It imports the scaffold and renders
-  synthetic points directly with Three.js, not the library. It is not a
-  point-cloud loader or an upstream behavior baseline.
+  [tasks 005](tasks/005-browser-demo.md) and
+  [014](tasks/014-real-cloud-demo.md). It loads the tracked Takanawa EPT LAZ
+  fixture through the typed library loader, expands direct children and renders
+  them with application-owned Three.js resources. The demo build serves/copies
+  the fixture locally; it remains outside npm package contents.
 - Root BSD-2-Clause notices and vendored third-party licenses must be retained.
   Inventory third-party licensing before redistributing assets.
 
@@ -73,12 +75,11 @@ separate approval.
    is recorded in [ADR 0004](adr/0004-ui-free-viewer.md), and its API and
    resource ownership are designed in [ADR 0005](adr/0005-viewer-api-and-ownership.md).
 4. **In progress:** typed loaders, sessions and explicit node expansion
-   are implemented. After viewer API design, render a real cloud in the demo
-   ([014](tasks/014-real-cloud-demo.md)) and measure multilevel workloads
-   ([015](tasks/015-streaming-baseline.md)). Use the measurements to bound
-   streaming work ([016](tasks/016-streaming-limits.md)), add camera-driven
-   LOD ([017](tasks/017-camera-lod.md)), and bound resident node resources
-   ([018](tasks/018-node-residency.md)).
+   are implemented. Task 014 provides a real-cloud demo baseline. Next measure
+   multilevel workloads ([015](tasks/015-streaming-baseline.md)); use the
+   measurements to bound streaming work ([016](tasks/016-streaming-limits.md)),
+   add camera-driven LOD ([017](tasks/017-camera-lod.md)), and bound resident
+   node resources ([018](tasks/018-node-residency.md)).
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry
@@ -169,3 +170,21 @@ No new capability task is justified before task 019 inventories upstream.
 `packages/library/README.md` remains accurate for the implemented loader. The
 proposed viewer API is not implemented, so no user-facing library API or usage
 documentation was changed.
+
+## Pipeline review: real-cloud demo, 2026-12-16
+
+Task 014 now loads the tracked Takanawa EPT LAZ fixture in both Vite development
+and production preview, expands direct children, and renders visible WebGL
+changes. Browser checks cover surfaced 404 errors and teardown. The packaged
+decoder worker/WASM are resolved as Vite assets; the fixture is served from its
+tracked directory and copied only to generated demo output, not the npm
+package. The fixture is attributed to the Potree repository and has no separate
+data notice in its directory.
+
+`npm --prefix packages/library test` passed all five tests;
+`typecheck`, `lint`, `format:check`, `npm pack --dry-run --json`, and
+`git diff --check` passed. Task 015 is now ready for measured streaming and
+rendering baselines; task 019 remains independently ready for capability
+inventory. No pipeline changes or follow-up tasks are needed. The library
+README documents fixture serving, worker assets, CSP and cleanup. No library
+API, specification or ADR changed.

@@ -139,13 +139,28 @@ mode WASM assets may be inlined, increasing bundle size.
 
 ## Local development demo
 
-After `npm ci`, run `npm run dev:demo` in this directory and open the local
-URL printed by Vite. Changes to the demo or library source reload in the
-browser. Stop the server with Ctrl+C. For a built version, run
-`npm run build:demo`, then `npm run preview:demo`.
+The demo loads the tracked Potree
+[`lion_takanawa_ept_laz`](https://github.com/potree/potree/tree/b58a590ed6f1d2d19378f381149539b57f88416f/pointclouds/lion_takanawa_ept_laz)
+fixture through `loadPointCloud`, renders it with an application-owned
+Three.js scene, and has a button to load the root's direct children. The
+fixture directory has no separate data notice; it is attributed to the Potree
+repository, whose source checkout includes the BSD-2-Clause license.
 
-The demo imports the library source but currently renders synthetic points
-directly with Three.js. It does **not** load point-cloud files or demonstrate
-the loader API; the library returns Three.js point objects but does not provide
-a renderer. The page reports rendering errors; the browser console provides
-details. The demo is separate from the package and the upstream viewer.
+After `npm ci`, build the library worker assets once with `npm run build`.
+Then run `npm run dev:demo` in this directory and open the local URL printed
+by Vite. The Vite demo serves the tracked fixture from
+`pointclouds/lion_takanawa_ept_laz` at `/ept.json`; changes to demo or library
+source reload in the browser. Stop the server with Ctrl+C. For a production
+preview, run `npm run build:demo`, then `npm run preview:demo`. The demo build
+copies the fixture to `demo/dist`; this generated demo content is not included
+in the npm package. The packaged decoder worker and `laz-perf.wasm` are
+resolved with Vite `?url` imports, so the demo must allow same-origin workers
+and WASM under its Content Security Policy.
+
+The demo owns its renderer and loaded point cloud. It aborts pending requests,
+disposes the cloud and renderer, and removes its event handlers on page
+teardown or Vite hot replacement. This is a lower-level Three.js example, not
+the future library-managed viewer or the upstream viewer. The browser test
+verifies rendered pixels before and after child expansion, reports a failed
+load in the page, and checks teardown in both development and production
+preview.

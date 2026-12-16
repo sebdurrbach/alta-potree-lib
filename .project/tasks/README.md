@@ -32,7 +32,7 @@ example does not exclude other capabilities.
 | [011: version project guidance and document library changes](011-version-guidance-and-docs.md) | done | 001 |
 | [012: progressive POC child-node loading](012-poc-progressive-nodes.md) | done | 007, 009 |
 | [013: progressive EPT/COPC child-node loading](013-ept-copc-progressive-nodes.md) | done | 008, 009 |
-| [014: render a real cloud in the browser demo](014-real-cloud-demo.md) | pending | 005, 012, 013, 022 |
+| [014: render a real cloud in the browser demo](014-real-cloud-demo.md) | done | 005, 012, 013, 022 |
 | [015: measure streaming and rendering workloads](015-streaming-baseline.md) | pending | 014 |
 | [016: bound streaming work](016-streaming-limits.md) | pending | 015 |
 | [017: add camera-driven level of detail](017-camera-lod.md) | pending | 016, 022 |
@@ -45,6 +45,6 @@ example does not exclude other capabilities.
 | [024: add viewer colorimetry](024-viewer-colorimetry.md) | pending | 019, 022, 023 |
 | [025: validate the Potree capability goal](025-parity-validation.md) | pending | 019, 020, required capability tasks from 019 |
 
-Tasks **014** and **019** are ready: 014 begins the measured real-data
+Tasks **015** and **019** are ready: 015 measures the real-data streaming and
 rendering path, and 019 inventories and schedules the remaining Potree
 capabilities. Do not start a follow-up as part of another task.

@@ -18,6 +18,15 @@ main {
   color: #ff9a9a;
 }
 
+#render-status[data-state="disposed"] {
+  color: #aab6c5;
+}
+
+#expand-button {
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
 #scene {
   width: 100%;
   height: min(65vh, 40rem);

@@ -9,11 +9,22 @@
     <main>
       <h1>Library development demo</h1>
       <p>
-        Synthetic points rendered directly with Three.js. The library's POC
-        loader is available separately and is not used by this demo.
+        Real Takanawa EPT LAZ data loaded with the library and rendered directly
+        with Three.js. Expand the root to load its direct child nodes.
+      </p>
+      <p>
+        Fixture: Potree's
+        <a
+          href="https://github.com/potree/potree/tree/develop/pointclouds/lion_takanawa_ept_laz"
+          >lion_takanawa_ept_laz</a
+        >
+        sample (repository BSD-2-Clause license).
       </p>
       <p id="library-status">Library source: loading</p>
       <p id="render-status" role="status">Scene: initializing</p>
+      <button id="expand-button" type="button" disabled>
+        Expand root children
+      </button>
       <div id="scene"></div>
     </main>
     <script type="module" src="/main.ts"></script>
