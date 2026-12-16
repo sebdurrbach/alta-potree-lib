@@ -71,6 +71,19 @@ test(
       const spikePack = JSON.parse(
         run(npm, ["pack", "--json", "--pack-destination", temp], spike),
       )[0];
+      const threePack = JSON.parse(
+        run(
+          npm,
+          [
+            "pack",
+            "--json",
+            "--pack-destination",
+            temp,
+            path.join(root, "node_modules/three"),
+          ],
+          root,
+        ),
+      )[0];
 
       const consumer = path.join(temp, "consumer");
       await mkdir(consumer);
@@ -88,7 +101,7 @@ test(
           "--no-fund",
           path.join(temp, pack.filename),
           path.join(temp, spikePack.filename),
-          "three@0.187.0",
+          path.join(temp, threePack.filename),
         ],
         consumer,
       );
