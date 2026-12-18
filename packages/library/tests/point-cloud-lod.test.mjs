@@ -7,6 +7,7 @@ function makeNode({
   name,
   pointCount = 100,
   hasChildren = false,
+  format = "poc",
   bounds = new THREE.Box3(
     new THREE.Vector3(-1, -1, -1),
     new THREE.Vector3(1, 1, 1),
@@ -23,6 +24,7 @@ function makeNode({
     pointCount: { value: pointCount },
     level: { value: 0 },
     hasChildren: { value: hasChildren },
+    format: { value: format },
   });
   node.loadChildren = async () => {
     node.add(...children);
@@ -52,6 +54,7 @@ test("keeps a visible parent as fallback while children load, then refines", asy
   const childA = makeNode({
     name: "child-a",
     pointCount: 60,
+    format: "ept",
     bounds: new THREE.Box3(
       new THREE.Vector3(-0.25, -0.25, -0.25),
       new THREE.Vector3(0.25, 0.25, 0.25),
@@ -60,6 +63,7 @@ test("keeps a visible parent as fallback while children load, then refines", asy
   const childB = makeNode({
     name: "child-b",
     pointCount: 60,
+    format: "ept",
     bounds: new THREE.Box3(
       new THREE.Vector3(-0.25, -0.25, -0.25),
       new THREE.Vector3(0.25, 0.25, 0.25),
@@ -68,7 +72,7 @@ test("keeps a visible parent as fallback while children load, then refines", asy
   childA.position.x = -0.5;
   childB.position.x = 0.5;
   let resolveChildren;
-  const root = makeNode({ name: "root", hasChildren: true });
+  const root = makeNode({ name: "root", hasChildren: true, format: "ept" });
   root.loadChildren = () =>
     new Promise((resolve) => {
       resolveChildren = () => {
@@ -94,9 +98,9 @@ test("keeps a visible parent as fallback while children load, then refines", asy
   resolveChildren();
   await pending;
   const refined = update(controller, camera, [root]);
-  assert.deepEqual(refined.visibleNodes, [childA, childB]);
-  assert.equal(refined.visiblePointCount, 120);
-  assert.equal(root.material.visible, false);
+  assert.deepEqual(refined.visibleNodes, [root, childA, childB]);
+  assert.equal(refined.visiblePointCount, 220);
+  assert.equal(root.material.visible, true);
   assert.equal(root.visible, true);
   assert.equal(childA.material.visible, true);
 

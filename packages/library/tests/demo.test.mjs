@@ -166,6 +166,14 @@ test(
               null,
               { timeout: 90000 },
             );
+            await page.waitForFunction(
+              () =>
+                Number(
+                  document.querySelector("#lod-status")?.dataset.visiblePoints,
+                ) > 35091,
+              null,
+              { timeout: 90000 },
+            );
             const expandedImage = await page
               .locator("#scene canvas")
               .screenshot();

@@ -19,10 +19,13 @@ export interface PointCloudLoadOptions {
   assetUrl?: (asset: PointCloudAsset) => string | URL;
 }
 
+export type PointCloudFormat = "poc" | "ept" | "copc";
+
 export interface PointCloudNode extends THREE.Points {
   readonly pointCount: number;
   readonly level: number;
   readonly hasChildren: boolean;
+  readonly format: PointCloudFormat;
   loadChildren(): Promise<readonly PointCloudNode[]>;
   dispose(): void;
 }
@@ -1278,6 +1281,7 @@ class LoadedPointCloud extends THREE.Points {
   readonly pointCount: number;
   readonly level: number;
   readonly hasChildren: boolean;
+  readonly format: PointCloudFormat;
   #controller: AbortController;
   #loadChildrenImpl?: (
     signal: AbortSignal,
@@ -1296,6 +1300,7 @@ class LoadedPointCloud extends THREE.Points {
     geometry: THREE.BufferGeometry,
     material: THREE.PointsMaterial,
     pointCount: number,
+    format: PointCloudFormat,
     offset: THREE.Vector3,
     controller: AbortController,
     onDispose?: (pointCloud: LoadedPointCloud) => void,
@@ -1312,6 +1317,7 @@ class LoadedPointCloud extends THREE.Points {
     this.pointCount = pointCount;
     this.level = level;
     this.hasChildren = hasChildren;
+    this.format = format;
     this.position.copy(offset);
     this.#controller = controller;
     this.#onDispose = onDispose;
@@ -1879,6 +1885,7 @@ async function loadPocNode(
       geometry,
       material,
       pointData.pointCount,
+      "poc",
       new THREE.Vector3(),
       controller,
       onDispose,
@@ -2460,6 +2467,7 @@ async function loadEptNode(
       geometry,
       material,
       resolved.pointCount,
+      "ept",
       offset,
       controller,
       onDispose,
@@ -2771,6 +2779,7 @@ async function loadCopcNode(
       geometry,
       material,
       decoded.pointCount,
+      "copc",
       offset,
       controller,
       onDispose,

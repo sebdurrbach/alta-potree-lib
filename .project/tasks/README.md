@@ -26,7 +26,7 @@ upstream capability inventory; this index is not the feature shortlist.
 | [015: measure streaming and rendering workloads](015-streaming-baseline.md)                    | done    | 014                                          |
 | [016: bound streaming work](016-streaming-limits.md)                                           | done    | 015                                          |
 | [017: add camera-driven level of detail](017-camera-lod.md)                                    | done    | 016, 022                                     |
-| [018: bound resident node resources](018-node-residency.md)                                    | blocked | 017, 026                                     |
+| [018: bound resident node resources](018-node-residency.md)                                    | pending | 017, 026                                     |
 | [019: inventory Potree capabilities and plan support](019-initial-support-scope.md)            | pending | 003, 004, 013, 022                           |
 | [020: validate the package for initial consumers](020-package-readiness.md)                    | pending | 018, 019, 023, initial-scope tasks from 019  |
 | [021: define release policy](021-release-policy.md)                                            | blocked | 020, explicit approval for release planning  |
@@ -34,7 +34,7 @@ upstream capability inventory; this index is not the feature shortlist.
 | [023: implement the viewer foundation](023-viewer-lifecycle.md)                                | pending | 018, 022                                     |
 | [024: add viewer colorimetry](024-viewer-colorimetry.md)                                       | pending | 019, 022, 023                                |
 | [025: validate the Potree capability goal](025-parity-validation.md)                           | pending | 019, 020, required capability tasks from 019 |
-| [026: preserve additive samples during LOD](026-additive-lod.md)                               | pending | 017, explicit approval of ADR 0006           |
+| [026: preserve additive samples during LOD](026-additive-lod.md)                               | done    | 017, explicit approval of ADR 0006           |
 
 Tasks **019** and **026** are ready. Task 018 remains blocked until 026
 implements and verifies the corrected selection contract.

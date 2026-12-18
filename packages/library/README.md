@@ -79,6 +79,10 @@ then node name. The default `pointBudget` is 1,000,000 visible points across
 the supplied roots. Roots in the view remain visible as fallback even when
 they exceed the budget; loaded children replace a parent only when the visible
 child set fits. `exceedsPointBudget` identifies the mandatory-root overage.
+For verified additive EPT nodes, selected ancestors remain visible and ancestor
+plus descendant points both count toward the budget; POC and COPC keep the
+existing replacement policy until their sampling semantics are independently
+verified. Loaded nodes expose their `format` as `poc`, `ept`, or `copc`.
 Visibility is controlled through each node's material, not
 `Object3D.visible`, so hiding parent points does not hide selected descendants.
 The controller owns those material visibility values while active and restores

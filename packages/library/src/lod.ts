@@ -263,13 +263,15 @@ export class PointCloudLodController {
         continue;
       }
 
-      const nextPointCount =
-        visiblePointCount -
-        BigInt(candidate.node.pointCount) +
-        countPoints(visibleChildren);
+      const additive = candidate.node.format === "ept";
+      const nextPointCount = additive
+        ? visiblePointCount + countPoints(visibleChildren)
+        : visiblePointCount -
+          BigInt(candidate.node.pointCount) +
+          countPoints(visibleChildren);
       if (nextPointCount > BigInt(this.pointBudget)) continue;
 
-      selected.delete(candidate.node);
+      if (!additive) selected.delete(candidate.node);
       for (const child of visibleChildren) selected.add(child);
       visiblePointCount = nextPointCount;
       for (const child of visibleChildren) {

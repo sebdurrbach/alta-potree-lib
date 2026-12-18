@@ -113,6 +113,7 @@ try {
       `Visible nodes: ${update.visibleNodes.length}; points: ${update.visiblePointCount}; ` +
       `budget: ${update.pointBudget}${update.exceedsPointBudget ? " (root fallback over budget)" : ""}.`;
     lodStatus.dataset.visibleNodes = String(update.visibleNodes.length);
+    lodStatus.dataset.visiblePoints = String(update.visiblePointCount);
 
     for (const candidate of update.refinementCandidates) {
       if (activeRefinements.size >= 4) break;

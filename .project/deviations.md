@@ -20,8 +20,10 @@ links. The upstream references below use the audited baseline `b58a590`.
 
 ## D-001: Replace parent samples during refinement
 
-- **Status:** existing replacement behavior unreviewed; corrective additive
-  selection approved in [ADR 0006](adr/0006-additive-lod.md), not yet implemented.
+- **Status:** corrective additive selection is implemented for verified EPT
+  nodes in [task 026](tasks/026-additive-lod.md) under
+  [ADR 0006](adr/0006-additive-lod.md). POC and COPC replacement semantics
+  remain unverified and not approved for additive behavior.
 - **Potree:** The [visibility traversal](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/Potree_update_visibility.js#L282-L315)
   keeps selected parents visible and adds accepted descendants.
   [EPT explicitly stores additive samples](https://entwine.io/en/latest/entwine-point-tile.html#ept-data).

@@ -112,10 +112,11 @@ server-side rendering and npm publishing are outside the current scope.
   visibility, then returns prioritized refinement candidates; the caller
   starts `loadChildren()`, handles errors and updates after camera or data
   changes. It uses projected bounding-sphere size as a heuristic and a visible
-  point budget with mandatory root fallback. The current replacement policy
-  can omit additive EPT samples; the correction in
-  [task 026](tasks/026-additive-lod.md) is a prerequisite for eviction policy
-  in [task 018](tasks/018-node-residency.md), not a current guarantee.
+  point budget with mandatory root fallback. The current replacement policy. Verified additive EPT nodes preserve selected ancestors
+  and charge both ancestors and descendants to the point budget; POC and COPC
+  retain replacement semantics until their sampling contracts are verified.
+  This selection contract is a prerequisite for eviction policy in
+  [task 018](tasks/018-node-residency.md).
   Calls fetch direct children in parallel; EPT fetches hierarchy pages as
   needed and COPC uses byte-range requests. Root/session disposal owns and
   releases loaded descendants and in-flight node requests.
