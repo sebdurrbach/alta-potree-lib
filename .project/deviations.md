@@ -20,7 +20,8 @@ links. The upstream references below use the audited baseline `b58a590`.
 
 ## D-001: Replace parent samples during refinement
 
-- **Status:** unreviewed; no approval recorded.
+- **Status:** existing replacement behavior unreviewed; corrective additive
+  selection approved in [ADR 0006](adr/0006-additive-lod.md), not yet implemented.
 - **Potree:** The [visibility traversal](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/Potree_update_visibility.js#L282-L315)
   keeps selected parents visible and adds accepted descendants.
   [EPT explicitly stores additive samples](https://entwine.io/en/latest/entwine-point-tile.html#ept-data).
@@ -31,10 +32,11 @@ links. The upstream references below use the audited baseline `b58a590`.
   while children are unavailable, but not a rationale for discarding parent
   samples. Refining EPT can hide valid points that do not exist in any child.
   The original demo showed refinement, not preservation of samples.
-- **Decision to review:** [ADR 0006](adr/0006-additive-lod.md) proposes
-  additive selection; [task 026](tasks/026-additive-lod.md) tracks the work
-  after approval. [ADR 0005](adr/0005-viewer-api-and-ownership.md) approves the
-  viewer boundary, not the sample replacement.
+- **Correction:** [ADR 0006](adr/0006-additive-lod.md) approves additive
+  selection for verified additive formats; [task 026](tasks/026-additive-lod.md)
+  tracks implementation and format verification. This does not approve the
+  existing replacement behavior. [ADR 0005](adr/0005-viewer-api-and-ownership.md)
+  approves the viewer boundary, not the sample replacement.
 
 ## D-002: LOD ranking and budget rules
 

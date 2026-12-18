@@ -23,7 +23,7 @@ but differs from Potree's additive traversal, scoring and budget rules.
 [D-001](../deviations.md#d-001-replace-parent-samples-during-refinement) and
 [D-002](../deviations.md#d-002-lod-ranking-and-budget-rules) record the
 unreviewed differences and upstream references.
-[ADR 0006](../adr/0006-additive-lod.md) proposes correcting additive sample
+[ADR 0006](../adr/0006-additive-lod.md) approves correcting additive sample
 selection in [task 026](026-additive-lod.md). The original validation below
 is evidence for the original criteria, not for sample preservation.
 

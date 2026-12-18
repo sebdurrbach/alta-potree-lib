@@ -34,7 +34,7 @@ upstream capability inventory; this index is not the feature shortlist.
 | [023: implement the viewer foundation](023-viewer-lifecycle.md)                                | pending | 018, 022                                     |
 | [024: add viewer colorimetry](024-viewer-colorimetry.md)                                       | pending | 019, 022, 023                                |
 | [025: validate the Potree capability goal](025-parity-validation.md)                           | pending | 019, 020, required capability tasks from 019 |
-| [026: preserve additive samples during LOD](026-additive-lod.md)                               | blocked | 017, explicit approval of ADR 0006           |
+| [026: preserve additive samples during LOD](026-additive-lod.md)                               | pending | 017, explicit approval of ADR 0006           |
 
-Task **019** is ready. Task 018 depends on the corrected selection contract
-in 026, which remains blocked pending approval of ADR 0006.
+Tasks **019** and **026** are ready. Task 018 remains blocked until 026
+implements and verifies the corrected selection contract.

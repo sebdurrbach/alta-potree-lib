@@ -29,5 +29,5 @@ and identify missing evidence rather than inferring broader approval.
 | [0003](0003-library-api-architecture.md) | accepted; partly superseded by 0004 | Library API and architecture |
 | [0004](0004-ui-free-viewer.md) | accepted | UI-free viewer as a library capability |
 | [0005](0005-viewer-api-and-ownership.md) | accepted | Viewer API, ownership and scheduling |
-| [0006](0006-additive-lod.md) | proposed | Preserve additive point samples during LOD |
+| [0006](0006-additive-lod.md) | accepted | Preserve additive point samples during LOD |
 | [0007](0007-node-load-queue.md) | proposed | Session node-load queue and batch failure |

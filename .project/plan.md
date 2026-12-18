@@ -82,9 +82,9 @@ separate approval.
    COPC measurements. Task 016 bounds session-owned expansion work; task 017
    adds camera-driven LOD. The deviation audit found that LOD can hide
    additive EPT samples. [Task 018](tasks/018-node-residency.md) depends on
-   [task 026](tasks/026-additive-lod.md) correcting that selection contract
-   after approval of [ADR 0006](adr/0006-additive-lod.md). Task 019 is ready
-   to inventory Potree capabilities independently.
+   [task 026](tasks/026-additive-lod.md) correcting that selection contract.
+   [ADR 0006](adr/0006-additive-lod.md) is approved, so 026 is ready; task 019
+   is also ready to inventory Potree capabilities independently.
 5. Build the UI-free viewer foundation ([023](tasks/023-viewer-lifecycle.md)).
    Inventory Potree's capabilities and tools and sequence their migration
    in [019](tasks/019-initial-support-scope.md). Colorimetry

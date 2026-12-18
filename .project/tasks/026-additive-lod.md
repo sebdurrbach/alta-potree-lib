@@ -1,6 +1,6 @@
 # Task 026: Preserve additive samples during LOD
 
-- Status: blocked
+- Status: pending
 - Prerequisites: 017 and explicit approval of [ADR 0006](../adr/0006-additive-lod.md)
 - Related: [D-001](../deviations.md#d-001-replace-parent-samples-during-refinement)
 
@@ -17,8 +17,11 @@ screen-space ranking policy without a separate decision.
 ## Upstream comparison
 
 Potree accumulates selected nodes; [EPT adds samples across levels](https://entwine.io/en/latest/entwine-point-tile.html#ept-data).
-D-001 documents the current replacement behavior. Verify the other supported
-formats before sharing a selection policy with them.
+D-001 documents the current replacement behavior. The
+[COPC 1.0 specification](https://copc.io/) describes its organization as
+modeled after EPT, but does not by itself establish the complete sampling
+contract here. Verify COPC and POC semantics before sharing a selection policy
+with them.
 
 ## Acceptance criteria
 
@@ -33,10 +36,13 @@ formats before sharing a selection policy with them.
 
 ## Validation commands and results
 
-Not run; implementation is blocked pending approval.
+Not run; implementation has not started.
 
 ## Decisions and blockers
 
-ADR 0006 is proposed. [Task 018](018-node-residency.md) depends on this task's
-verified selection contract because eviction must protect selected samples.
-Task 019 does not depend on either task.
+[ADR 0006](../adr/0006-additive-lod.md) was approved on 2026-12-18 for
+additive selection and budget accounting in verified additive formats. Ranking,
+root overage, queue and eviction policies were not approved by that decision.
+[Task 018](018-node-residency.md) depends on this task's verified selection
+contract because eviction must protect selected samples. Task 019 does not
+depend on either task.
