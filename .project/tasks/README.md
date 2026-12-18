@@ -26,7 +26,7 @@ upstream capability inventory; this index is not the feature shortlist.
 | [015: measure streaming and rendering workloads](015-streaming-baseline.md)                    | done    | 014                                          |
 | [016: bound streaming work](016-streaming-limits.md)                                           | done    | 015                                          |
 | [017: add camera-driven level of detail](017-camera-lod.md)                                    | done    | 016, 022                                     |
-| [018: bound resident node resources](018-node-residency.md)                                    | pending | 017, 026                                     |
+| [018: bound resident node resources](018-node-residency.md)                                    | blocked | 017, 026, 039, approval of ADR 0008          |
 | [019: inventory Potree capabilities and plan support](019-initial-support-scope.md)            | done    | 003, 004, 013, 022                           |
 | [020: validate the package for initial consumers](020-package-readiness.md)                     | pending | 018, 019, 023, 024, 027, 030                 |
 | [021: define release policy](021-release-policy.md)                                            | blocked | 020, explicit approval for release planning  |
@@ -47,6 +47,7 @@ upstream capability inventory; this index is not the feature shortlist.
 | [036: add typed exporters](036-exporters.md)                                                       | pending | 028, 029                                     |
 | [037: add screen selection](037-screen-selection.md)                                               | pending | 023, 027                                     |
 | [038: add device and VR navigation](038-device-vr-navigation.md)                                   | pending | 030                                          |
+| [039: prototype resident node eviction](039-residency-poc.md)                                      | pending | 017, 026                                     |
 
 Priorities for capability tasks are recorded in [task 019](019-initial-support-scope.md):
 P0 is initial viewer readiness, P1 is core workflow follow-up, and P2 is

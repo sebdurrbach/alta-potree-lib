@@ -31,3 +31,4 @@ and identify missing evidence rather than inferring broader approval.
 | [0005](0005-viewer-api-and-ownership.md) | accepted | Viewer API, ownership and scheduling |
 | [0006](0006-additive-lod.md) | accepted | Preserve additive point samples during LOD |
 | [0007](0007-node-load-queue.md) | proposed | Session node-load queue and batch failure |
+| [0008](0008-resident-node-eviction.md) | proposed | Resident node budget and batch eviction |

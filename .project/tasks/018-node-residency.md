@@ -1,9 +1,11 @@
 # Task 018: Bound resident node resources
 
-- Status: pending
+- Status: blocked
 - Priority: P0
-- Prerequisites: 017, 026
-- Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md)
+- Prerequisites: 017, 026, [039](039-residency-poc.md), approval of ADR 0008
+- Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md),
+  [ADR 0008](../adr/0008-resident-node-eviction.md) (proposed),
+  [D-008](../deviations.md#d-008-protected-batch-eviction)
 
 ## Goal and scope
 
@@ -30,15 +32,50 @@ Custom rendering, persistent disk caching, or a worker pool by default.
 
 ## Validation commands and results
 
-Not run; ready to start.
+Not run; blocked pending explicit owner approval of the policy proposal.
 
 ## Decisions and blockers
 
-Eviction protects the selected set, so this task depends on
-[026](026-additive-lod.md) correcting the replacement policy that can omit
-valid ancestor samples. That prerequisite is complete; no blocker remains.
-Choose eviction and reloading granularity after measuring; no LRU design is
-assumed.
+Eviction must protect the selected set, including ancestors required by
+additive EPT selection; prerequisite [026](026-additive-lod.md) is complete.
+Implementation is blocked on owner approval of
+[ADR 0008](../adr/0008-resident-node-eviction.md), which proposes the resident
+accounting, default limit, protected-node policy and eviction granularity. The
+[development workflow](../development.md#porting-and-human-decision-checkpoints)
+requires approval before changing resource ownership or core selection policy.
+
+### Upstream comparison and proposal for approval
+
+At pinned Potree revision
+[`b58a590`](https://github.com/potree/potree/tree/b58a590ed6f1d2d19378f381149539b57f88416f),
+`src/LRU.js` tracks loaded nodes selected during visibility traversal and
+disposes an LRU node and its loaded descendants while resident points exceed
+`Potree.pointLoadLimit`; `src/viewer/viewer.js` sets that limit to twice the
+visible point budget. The proposal is to count loaded points, default to
+2,000,000 resident points, protect roots and caller-selected nodes plus all
+their ancestors, and evict least-recently-selected unprotected child batches
+through existing `dispose()`. Batch eviction matches the loader's batch reload
+unit, so revisits do not re-download retained siblings. Parents can reload
+children on revisit. If
+mandatory protected fallback exceeds the limit, report overage rather than
+discard it.
+
+Task 015 measured EPT at 263,007 points / 5,523,147 CPU geometry-array bytes
+and COPC at 341,989 points / 7,181,769 bytes. Point counts follow Potree's
+accounting but are only a resource proxy; byte accounting is an alternative
+that better represents CPU arrays but does not measure GPU memory. Subtree
+disposal can discard useful siblings, while finer node eviction needs separate
+reload semantics. No proposal has been approved or implemented. ADR 0008 lists
+the tests and workload comparison expected as approval evidence. The owner
+asked for a proof of concept before deciding; [task 039](039-residency-poc.md)
+provides it, and ADR 0008 stays proposed until then.
+
+## Pipeline review
+
+Task 019 remains independently ready. Existing prerequisites already keep
+tasks 020 and 023 behind task 018; no dependency or follow-up changes are
+needed. No implementation or demo changes were made while awaiting the policy
+checkpoint.
 
 ## Documentation
 

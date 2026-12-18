@@ -146,6 +146,26 @@ links. The upstream references below use the audited baseline `b58a590`.
   explicit ownership while allowing reuse. There is no measured comparison
   here that justifies changing the existing behavior.
 
+## D-008: Protected batch eviction
+
+- **Status:** proposed; do not implement before approval.
+- **Potree:** [`src/LRU.js`](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/LRU.js#L138-L170)
+  disposes the least recently used node and its loaded descendants while
+  resident points exceed `pointLoadLimit`, set to twice the visible budget in
+  [`src/viewer/viewer.js`](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/viewer/viewer.js#L1628).
+  It has no explicit rule protecting visible nodes; its limit settings
+  normally keep them recently used.
+- **Fork (proposed):** keep Potree's point-count accounting and 2× default,
+  but never evict roots, selected nodes or their ancestors; report protected
+  overage instead of discarding coverage; and evict a parent's whole child
+  batch rather than a single node, matching the batch reload unit.
+- **Rationale and risk:** replacement selection for POC/COPC, mandatory root
+  overage and batch reloads make Potree's per-node rule either unsafe or
+  wasteful here. Batch eviction can discard siblings needed soon. See
+  [ADR 0008](adr/0008-resident-node-eviction.md) for alternatives and the
+  evidence required before approval.
+- **Related:** [task 018](tasks/018-node-residency.md), D-002, D-003.
+
 ## Retrospective audit: 2026-12-16
 
 Reviewed completed tasks 001-017 and 022, ADRs 0001-0005, relevant implementation
