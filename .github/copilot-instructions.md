@@ -11,7 +11,9 @@ records to establish the current scope:
 
 - [Plan](../.project/plan.md) and [specification](../.project/specs.md)
 - [Task index and template](../.project/tasks/README.md)
-- [ADRs](../.project/adr/README.md) and [deviation register](../.project/deviations.md)
+- [ADR index](../.project/adr/README.md) and
+  [ADR template](../.project/adr/template.md)
+- [Deviation register](../.project/deviations.md)
 
 ## Repository handling
 

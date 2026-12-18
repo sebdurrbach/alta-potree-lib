@@ -6,13 +6,21 @@ defines when an ADR is required and how to get approval. Copy
 `accepted`, `superseded` or `rejected`. Link related deviations and superseding
 decisions, and keep this index in sync.
 
+Accepted decision text is immutable. Do not add later implementation facts,
+expand its scope or change its rationale. Status and supersession links may be
+updated. Record later evidence or constraints in a linked task or deviation;
+if the decision changes, add a new proposed ADR and link the supersession.
+
+One ADR is one consequential decision. It should capture the context and
+constraints, the chosen decision, the alternatives that were ruled out and why,
+and the consequences and risks. Documenting only the winning option is a
+restatement of the implementation, not a durable record of judgment. Trivial
+implementation choices should not create ADRs.
+
 For new acceptances, record the owner approval date, a traceable reference,
-and the specific approved scope. Preserve the accepted decision text: add
-later implementation facts as separately labeled notes or link the task that
-records them. Use a new proposed ADR for a new or changed decision that needs
-an ADR, and link any supersession. An accepted status is not approval for
-later additions. For historical records, cite the decision as it stood at
-acceptance and identify missing evidence rather than inferring broader approval.
+and the specific approved scope. An accepted status is not approval for later
+additions. For historical records, cite the decision as it stood at acceptance
+and identify missing evidence rather than inferring broader approval.
 
 | Record | Status | Subject |
 | --- | --- | --- |

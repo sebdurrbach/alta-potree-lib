@@ -52,6 +52,18 @@ approval covers only the documented scope of the decision at approval time.
   reverse, or changes data semantics, the public contract or resource
   ownership. An ADR and a deviation entry serve different purposes; link
   them rather than copying the rationale.
+- Before making a cross-cutting change, read the ADR index and all relevant
+  accepted, proposed, superseded and superseding records. Before adding or
+  changing a record, read the ADR template and index conventions. A task's
+  acceptance criteria define what must be built and how success is verified;
+  an ADR defines why a consequential choice was made.
+- Do not edit an accepted ADR to rewrite or expand a decision. Add a new
+  proposed ADR for a changed or new decision and link the supersession.
+- For every ADR, record one decision, the context and constraints, the
+  alternatives considered and why they lost, and the consequences and risks.
+  Keep it short enough to read as one durable record. Accepted records must
+  identify the owner approval date or traceable prior approval, a reference,
+  and the exact approved scope.
 
 ## One-task loop
 
