@@ -1,6 +1,7 @@
 # Task 016: Bound streaming work
 
 - Status: done
+- Priority: P0
 - Prerequisites: 015
 - Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md)
 

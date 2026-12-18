@@ -5,6 +5,13 @@ Three.js viewer library without imposing an application UI.
 **That viewer is not implemented yet**; the current package provides the
 lower-level loader and camera-driven LOD policy described below.
 
+The current verified format set is POC binary, LAS and LAZ, EPT binary, LAZ
+and Zstandard, and COPC. Potree 2.0 `metadata.json` and Arena4D `.vpc` are not
+supported until separate fixtures and browser baselines exist. Potree-style
+tools are not inferred to be supported by the loader: picking, measurement,
+profiles, clipping, annotations, navigation, project serialization and
+geospatial services are planned as typed UI-independent capabilities.
+
 This private package exports a typed, browser-only loader for Potree `cloud.js`
 metadata (POC binary, LAS and LAZ), Entwine `ept.json` metadata (EPT binary,
 LAZ and Zstandard), and COPC `.copc.laz` files. It returns a `THREE.Points`

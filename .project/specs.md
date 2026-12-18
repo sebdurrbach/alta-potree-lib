@@ -105,7 +105,8 @@ server-side rendering and npm publishing are outside the current scope.
   viewer.
 - Initial format migration covers POC binary/LAS/LAZ, EPT
   binary/LAZ/Zstandard and COPC with progressive child loading. Potree 2.0 and
-  Arena4D remain unsupported.
+  Arena4D remain unsupported. Task 019's inventory records the later task
+  boundaries for these formats; no support is claimed without fixtures.
 - Child loading is explicit, attaches nodes below their parent, and leaves
   render scheduling to the application. The optional
   `PointCloudLodController` applies camera/frustum selection and material

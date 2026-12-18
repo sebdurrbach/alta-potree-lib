@@ -1,7 +1,8 @@
 # Task 020: Validate the package for initial consumers
 
 - Status: pending
-- Prerequisites: 018, 019, 023, and initial-scope tasks identified by 019
+- Priority: P0
+- Prerequisites: 018, 019, 023, 024, 027, 030
 - Related: [specs](../specs.md), [ADR 0002](../adr/0002-scaffold-build.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
 
 ## Goal and scope

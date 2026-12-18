@@ -1,6 +1,7 @@
 # Task 024: Add programmatic point-cloud colorimetry
 
 - Status: pending
+- Priority: P0
 - Prerequisites: 019, 022, 023
 - Related: [specs](../specs.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
 

@@ -1,7 +1,8 @@
 # Task 025: Validate the Potree capability goal
 
 - Status: pending
-- Prerequisites: 019, 020, and all required capability tasks created by 019 and its pipeline reviews
+- Priority: P1
+- Prerequisites: 019, 020, 023, 024, 027, 028, 029, 030, 031, 032, 033, 034, 035, 036, 037, 038
 - Related: [specs](../specs.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
 
 ## Goal and scope

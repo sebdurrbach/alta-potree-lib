@@ -1,6 +1,7 @@
 # Task 026: Preserve additive samples during LOD
 
 - Status: done
+- Priority: P0
 - Prerequisites: 017 and explicit approval of [ADR 0006](../adr/0006-additive-lod.md)
 - Related: [D-001](../deviations.md#d-001-replace-parent-samples-during-refinement)
 

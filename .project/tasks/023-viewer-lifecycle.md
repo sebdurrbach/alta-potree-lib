@@ -1,6 +1,7 @@
 # Task 023: Implement the UI-free viewer foundation
 
 - Status: pending
+- Priority: P0
 - Prerequisites: 018, 022
 - Related: [specs](../specs.md), [ADR 0004](../adr/0004-ui-free-viewer.md)
 

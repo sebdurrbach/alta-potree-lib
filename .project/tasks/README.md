@@ -27,14 +27,27 @@ upstream capability inventory; this index is not the feature shortlist.
 | [016: bound streaming work](016-streaming-limits.md)                                           | done    | 015                                          |
 | [017: add camera-driven level of detail](017-camera-lod.md)                                    | done    | 016, 022                                     |
 | [018: bound resident node resources](018-node-residency.md)                                    | pending | 017, 026                                     |
-| [019: inventory Potree capabilities and plan support](019-initial-support-scope.md)            | pending | 003, 004, 013, 022                           |
-| [020: validate the package for initial consumers](020-package-readiness.md)                    | pending | 018, 019, 023, initial-scope tasks from 019  |
+| [019: inventory Potree capabilities and plan support](019-initial-support-scope.md)            | done    | 003, 004, 013, 022                           |
+| [020: validate the package for initial consumers](020-package-readiness.md)                     | pending | 018, 019, 023, 024, 027, 030                 |
 | [021: define release policy](021-release-policy.md)                                            | blocked | 020, explicit approval for release planning  |
 | [022: design the UI-free viewer API](022-viewer-api-design.md)                                 | done    | 004, 009, 013                                |
 | [023: implement the viewer foundation](023-viewer-lifecycle.md)                                | pending | 018, 022                                     |
 | [024: add viewer colorimetry](024-viewer-colorimetry.md)                                       | pending | 019, 022, 023                                |
 | [025: validate the Potree capability goal](025-parity-validation.md)                           | pending | 019, 020, required capability tasks from 019 |
 | [026: preserve additive samples during LOD](026-additive-lod.md)                               | done    | 017, explicit approval of ADR 0006           |
+| [027: add typed point picking](027-point-picking.md)                                              | pending | 022, 023                                     |
+| [028: add measurements profiles and clipping](028-measurements-profiles-clipping.md)               | pending | 022, 023                                     |
+| [029: add annotations and scene project state](029-annotations-project-state.md)                   | pending | 022, 023                                     |
+| [030: add typed navigation modes](030-navigation.md)                                               | pending | 022, 023                                     |
+| [031: add Potree 2.0 metadata loading](031-potree2-loader.md)                                     | pending | 013, 019                                     |
+| [032: add Arena4D loading](032-arena4d-loader.md)                                                  | pending | 013, 019                                     |
+| [033: add imagery and camera animation](033-imagery-camera-animation.md)                          | pending | 023, 029                                     |
+| [034: add advanced point rendering](034-advanced-rendering.md)                                     | pending | 023, 024                                     |
+| [035: add geospatial data services](035-geospatial-services.md)                                    | pending | 023, 029                                     |
+| [036: add typed exporters](036-exporters.md)                                                       | pending | 028, 029                                     |
+| [037: add screen selection](037-screen-selection.md)                                               | pending | 023, 027                                     |
+| [038: add device and VR navigation](038-device-vr-navigation.md)                                   | pending | 030                                          |
 
-Tasks **019** and **026** are ready. Task 018 remains blocked until 026
-implements and verifies the corrected selection contract.
+Priorities for capability tasks are recorded in [task 019](019-initial-support-scope.md):
+P0 is initial viewer readiness, P1 is core workflow follow-up, and P2 is
+specialized or evidence-gated. Priority is sequencing, not exclusion.

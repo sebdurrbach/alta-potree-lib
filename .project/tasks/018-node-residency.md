@@ -1,6 +1,7 @@
 # Task 018: Bound resident node resources
 
-- Status: blocked
+- Status: pending
+- Priority: P0
 - Prerequisites: 017, 026
 - Related: [specs](../specs.md), [ADR 0003](../adr/0003-library-api-architecture.md)
 
@@ -29,14 +30,15 @@ Custom rendering, persistent disk caching, or a worker pool by default.
 
 ## Validation commands and results
 
-Not run; blocked.
+Not run; ready to start.
 
 ## Decisions and blockers
 
 Eviction protects the selected set, so this task depends on
 [026](026-additive-lod.md) correcting the replacement policy that can omit
-valid ancestor samples. Choose eviction and reloading granularity after
-measuring; no LRU design is assumed.
+valid ancestor samples. That prerequisite is complete; no blocker remains.
+Choose eviction and reloading granularity after measuring; no LRU design is
+assumed.
 
 ## Documentation
 
@@ -44,4 +46,6 @@ Document budget defaults and units, eviction/reload behavior and limitations.
 
 ## Pipeline review
 
-Pending completion.
+Task 026 is complete, so task 018 is ready. It remains P0 because bounded
+resident resources are required before viewer implementation and package
+readiness. No other prerequisite or follow-up changes are needed.
