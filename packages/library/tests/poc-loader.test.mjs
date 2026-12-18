@@ -158,7 +158,7 @@ test(
       run(
         [
           "install",
-          "--offline",
+          "--prefer-offline",
           "--ignore-scripts",
           "--no-audit",
           "--no-fund",
